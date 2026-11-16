@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>{{ day_title if day_title is defined else (days[0].day_title if days is defined else 'Custom Tour Guide') }}</title>
+  <title>{{ day_title if day_title is defined else 'Custom Tour Guide' }}</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Caveat:wght@700&family=Yomogi&family=M+PLUS+Rounded+1c:wght@700;800&display=swap');
 
@@ -31,7 +31,7 @@
       height: 297mm;
       min-height: 297mm;
       max-height: 297mm;
-      padding: 15mm 16mm 14mm 16mm;
+      padding: 14mm 16mm 14mm 16mm;
       margin: 0 auto;
       background-color: #FAF6ED;
       position: relative;
@@ -44,64 +44,75 @@
     }
 
     /* ========================================================
-       PAGE 1: タイムライン & スポット詳細
+       PAGE 1: コース概要 ＆ タイムライン
        ======================================================== */
 
-    /* メインタイトル */
-    .day-main-title {
-      color: #0B435B;
-      font-size: 23pt;
-      font-weight: 800;
-      line-height: 1.25;
-      letter-spacing: 0.5px;
-      margin-bottom: 16px;
-      max-width: 680px;
-      word-break: keep-all;
-      overflow-wrap: break-word;
-    }
-
-    /* 上段2カラム: ポラロイド ＆ タイムライン */
-    .top-section {
-      display: flex;
-      gap: 26px;
-      align-items: flex-start;
+    .page-header-block {
       margin-bottom: 18px;
     }
 
-    /* 左: ポラロイド風写真カード */
+    /* メインタイトル (Dayバッジ + タイトル) */
+    .title-day-badge {
+      display: inline-block;
+      background: #0B435B;
+      color: #FFFFFF;
+      font-size: 13pt;
+      font-weight: 900;
+      padding: 4px 14px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      letter-spacing: 1px;
+    }
+
+    .day-main-title {
+      color: #0B435B;
+      font-size: 20pt;
+      font-weight: 800;
+      line-height: 1.3;
+      letter-spacing: 0.5px;
+    }
+
+    /* 上段2カラム: ポラロイド ＆ タイムライン */
+    .summary-section {
+      display: flex;
+      gap: 28px;
+      align-items: flex-start;
+      margin-bottom: 22px;
+    }
+
+    /* 左カラム: ポラロイド写真 */
     .polaroid-wrapper {
-      width: 185px;
+      width: 195px;
       flex-shrink: 0;
       position: relative;
       padding-top: 10px;
     }
 
-    /* マスキングテープ (チェック柄) */
     .masking-tape-top {
       position: absolute;
       top: -2px;
-      left: 10px;
-      width: 46px;
+      left: 14px;
+      width: 48px;
       height: 20px;
       background: repeating-linear-gradient(45deg, #E65565, #E65565 6px, #FFFFFF 6px, #FFFFFF 12px);
-      opacity: 0.88;
+      opacity: 0.9;
       box-shadow: 0 1px 3px rgba(0,0,0,0.15);
-      transform: rotate(-15deg);
+      transform: rotate(-14deg);
       z-index: 10;
     }
 
     .polaroid-card {
       background: #FFFFFF;
-      padding: 8px 8px 12px 8px;
+      padding: 9px 9px 13px 9px;
       border-radius: 2px;
       box-shadow: 2px 4px 12px rgba(0, 0, 0, 0.14);
-      transform: rotate(-3deg);
+      transform: rotate(-2.5deg);
       position: relative;
     }
 
     .polaroid-img {
       width: 100%;
-      height: 140px;
+      height: 155px;
       object-fit: cover;
       display: block;
       border-radius: 1px;
@@ -114,10 +125,9 @@
       font-weight: 900;
       color: #0B435B;
       letter-spacing: 2px;
-      margin-top: 7px;
+      margin-top: 8px;
     }
 
-    /* ポラロイド装飾ステッカー (お花スマイル) */
     .flower-sticker {
       position: absolute;
       bottom: -8px;
@@ -128,236 +138,293 @@
       filter: drop-shadow(1px 2px 3px rgba(0,0,0,0.18));
     }
 
-    /* 右: 縦型タイムライン */
+    /* 右カラム: 縦型タイムライン (完全整列グリッド) */
     .timeline-wrapper {
       flex-grow: 1;
-      padding-left: 6px;
+      padding-left: 4px;
     }
 
-    .timeline-container {
-      position: relative;
-      padding-left: 22px;
+    .timeline-table {
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      position: relative;
     }
 
-    /* タイムラインの縦線 */
-    .timeline-line {
+    /* 縦ラインの背景線 */
+    .timeline-rail {
       position: absolute;
-      left: 4px;
-      top: 6px;
-      bottom: 8px;
+      left: 95px;
+      top: 8px;
+      bottom: 12px;
       width: 2px;
       background-color: #E0533C;
+      z-index: 1;
     }
 
-    .timeline-item {
-      position: relative;
+    .timeline-row {
       display: flex;
-      align-items: baseline;
-      gap: 16px;
+      align-items: center;
+      position: relative;
+      margin-bottom: 12px;
+      min-height: 38px;
+      z-index: 2;
     }
 
-    /* 赤い丸マーカー */
-    .timeline-dot {
-      position: absolute;
-      left: -22px;
-      top: 4px;
+    .timeline-time-col {
+      width: 86px;
+      flex-shrink: 0;
+      text-align: right;
+      padding-right: 12px;
+      line-height: 1.2;
+    }
+
+    .time-badge-period {
+      font-size: 9.5pt;
+      font-weight: 800;
+      color: #D84A38;
+    }
+
+    .time-badge-range {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: #D84A38;
+    }
+
+    .timeline-dot-col {
+      width: 20px;
+      flex-shrink: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .timeline-dot-circle {
       width: 10px;
       height: 10px;
       border-radius: 50%;
       background-color: #E0533C;
-      z-index: 2;
+      border: 2px solid #FAF6ED;
+      box-shadow: 0 0 0 1px #E0533C;
     }
 
-    .timeline-time {
-      width: 80px;
-      flex-shrink: 0;
-      color: #D84A38;
-      font-size: 9.5pt;
-      font-weight: 800;
-      line-height: 1.25;
-    }
-
-    .timeline-content {
+    .timeline-desc-col {
       flex-grow: 1;
-      line-height: 1.3;
+      padding-left: 12px;
+      line-height: 1.35;
     }
 
-    .timeline-category {
-      font-size: 8.8pt;
-      color: #333333;
-      margin-bottom: 1px;
+    .timeline-spot-category {
+      font-size: 8.5pt;
+      color: #444444;
+      font-weight: 600;
     }
 
     .timeline-spot-name {
-      font-size: 10.2pt;
-      font-weight: 700;
+      font-size: 10.5pt;
+      font-weight: 800;
       color: #111111;
     }
 
-    /* 中段: カプセル型見出しバー */
+    /* ページ1下部: コース概要ハイライト枠 */
+    .day-overview-card {
+      background: #FFFFFF;
+      border: 1.5px solid #0B435B;
+      border-radius: 16px;
+      padding: 16px 20px;
+      margin-top: auto;
+      box-shadow: 0 2px 8px rgba(11, 67, 91, 0.08);
+    }
+
+    .overview-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .overview-title {
+      font-size: 11.5pt;
+      font-weight: 800;
+      color: #0B435B;
+    }
+
+    .overview-text {
+      font-size: 9.5pt;
+      line-height: 1.6;
+      color: #333333;
+    }
+
+    /* ========================================================
+       PAGE 2〜: スポット詳細カード (1ページに2スポット)
+       ======================================================== */
+
+    .spots-page {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .spot-card-item {
+      background: #FFFFFF;
+      border-radius: 18px;
+      border: 1px solid #E5DFD1;
+      padding: 16px 20px;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.05);
+      page-break-inside: avoid;
+      break-inside: avoid;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 124mm;
+      max-height: 128mm;
+      overflow: hidden;
+    }
+
+    /* カプセル見出しバー */
     .spot-header-banner {
       background-color: #0B435B;
       color: #FFFFFF;
       border-radius: 9999px;
-      padding: 9px 24px;
-      font-size: 13.5pt;
+      padding: 7px 20px;
+      font-size: 12pt;
       font-weight: 800;
       letter-spacing: 0.5px;
-      margin-bottom: 18px;
-      box-shadow: 0 2px 5px rgba(11, 67, 91, 0.2);
+      margin-bottom: 12px;
+      box-shadow: 0 2px 4px rgba(11, 67, 91, 0.15);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      flex-shrink: 0;
     }
 
-    /* 下段: スポット詳細 (左写真 ＆ 右テキスト) */
-    .spot-detail-section {
+    /* スポット本体コンテンツ (左写真 ＆ 右テキスト) */
+    .spot-card-body {
       display: flex;
-      gap: 22px;
+      gap: 18px;
       align-items: flex-start;
       flex-grow: 1;
+      overflow: hidden;
     }
 
-    /* 左カラム: メイン写真 */
-    .spot-image-col {
-      width: 195px;
+    /* 左: 写真 */
+    .spot-photo-wrapper {
+      width: 165px;
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
     }
 
-    .spot-main-image {
+    .spot-photo-img {
       width: 100%;
-      height: 200px;
+      height: 140px;
       object-fit: cover;
-      border-radius: 16px;
-      border: 2px solid #1A1A1A;
+      border-radius: 12px;
+      border: 1.5px solid #1A1A1A;
       display: block;
-      box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.15);
+      box-shadow: 1px 3px 6px rgba(0, 0, 0, 0.12);
       background-color: #EEE8DC;
     }
 
-    .spot-decor-line {
-      width: 2px;
-      height: 60px;
-      background-color: #E0533C;
-      margin-top: 14px;
+    .spot-duration-badge {
+      margin-top: 8px;
+      background: #FAF6ED;
+      border: 1px solid #D84A38;
+      color: #D84A38;
+      font-size: 8.5pt;
+      font-weight: 800;
+      padding: 2px 10px;
+      border-radius: 9999px;
+      text-align: center;
+      width: 100%;
     }
 
-    /* 右カラム: テキスト詳細 */
-    .spot-info-col {
+    /* 右: テキスト詳細 */
+    .spot-text-wrapper {
       flex-grow: 1;
-      font-size: 9.2pt;
-      line-height: 1.5;
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 7px;
+      overflow: hidden;
     }
 
-    .info-group {
+    .spot-genre-text {
+      font-size: 9pt;
+      font-weight: 700;
+      color: #0B435B;
+      line-height: 1.35;
+      padding-bottom: 4px;
+      border-bottom: 1px dashed #E5DFD1;
+    }
+
+    .spot-info-block {
       display: flex;
       flex-direction: column;
-      gap: 1px;
+      gap: 2px;
     }
 
-    .info-heading {
-      font-size: 10.5pt;
+    .spot-block-label {
+      font-size: 8.5pt;
       font-weight: 800;
       color: #0B435B;
-      margin-bottom: 1px;
     }
 
-    .info-heading-accent {
-      font-size: 10.5pt;
+    .spot-block-label-accent {
+      font-size: 8.5pt;
       font-weight: 800;
       color: #D84A38;
-      margin-bottom: 1px;
     }
 
-    .info-text {
-      color: #2B2B2B;
-      font-size: 9.2pt;
-      line-height: 1.52;
+    .spot-block-content {
+      font-size: 8.5pt;
+      color: #333333;
+      line-height: 1.45;
     }
 
-    .map-link-list {
+    .spot-map-row {
       display: flex;
-      flex-direction: column;
-      gap: 1px;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 1px;
     }
 
-    .map-link {
+    .spot-map-link {
       color: #0B435B;
       text-decoration: underline;
-      font-size: 9.2pt;
+      font-size: 8.5pt;
+      font-weight: bold;
     }
 
-    .url-row {
+    .spot-url-row {
       display: flex;
       align-items: center;
-      gap: 14px;
-      position: relative;
+      gap: 12px;
     }
 
-    .detail-url-link {
+    .spot-detail-url {
       color: #0B435B;
       text-decoration: underline;
-      font-size: 9.2pt;
+      font-size: 8.5pt;
     }
 
-    /* 手書き風 Reservation only ご予約席 バッジ */
-    .reservation-handwritten-wrapper {
+    .res-stamp-svg {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      margin-left: 10px;
+      gap: 6px;
     }
 
-    .hand-arrow-svg {
-      width: 58px;
-      height: 28px;
-      overflow: visible;
-    }
-
-    .reservation-text-block {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      color: #E04330;
-      line-height: 1.05;
-    }
-
-    .res-en {
-      font-family: 'Caveat', 'Comic Sans MS', cursive;
-      font-size: 18pt;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-    }
-
-    .res-ja {
-      font-family: 'Yomogi', 'Noto Sans JP', sans-serif;
-      font-size: 9.5pt;
-      font-weight: 700;
-      letter-spacing: 3px;
-      margin-top: 1px;
-      margin-left: 2px;
-    }
-
-    .reservation-stamp-img {
-      height: 38px;
+    .res-stamp-img {
+      height: 30px;
       object-fit: contain;
     }
 
     /* ========================================================
-       PAGE 2: エリア快適ガイド
+       PAGE 最終: 快適ガイド
        ======================================================== */
 
     .guide-banner-header {
-      margin-bottom: 18px;
+      margin-bottom: 12px;
     }
 
     .guide-badge {
@@ -365,144 +432,133 @@
       background-color: #0B435B;
       color: #FFFFFF;
       border-radius: 9999px;
-      padding: 8px 34px;
-      font-size: 15pt;
+      padding: 7px 30px;
+      font-size: 14pt;
       font-weight: 800;
       letter-spacing: 0.5px;
-      box-shadow: 0 2px 5px rgba(11, 67, 91, 0.2);
+      box-shadow: 0 2px 4px rgba(11, 67, 91, 0.2);
     }
 
     .guide-container {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       flex-grow: 1;
     }
 
     .guide-section {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
       page-break-inside: avoid;
       break-inside: avoid;
     }
 
     .section-title {
-      font-size: 10.5pt;
+      font-size: 9.8pt;
       font-weight: 800;
-      color: #1A1A1A;
+      color: #0B435B;
       display: flex;
       align-items: center;
       gap: 6px;
     }
 
     .section-lead {
-      font-size: 8.8pt;
-      color: #333333;
-      line-height: 1.4;
-      margin-bottom: 2px;
+      font-size: 8pt;
+      color: #444444;
+      line-height: 1.35;
+      margin-bottom: 1px;
     }
 
-    .item-list {
+    .guide-items-grid {
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      padding-left: 12px;
+      gap: 4px;
     }
 
-    .guide-item {
-      font-size: 8.8pt;
-      line-height: 1.42;
-      color: #2B2B2B;
-      position: relative;
+    /* 箇条書き統一スタイルカード */
+    .guide-unified-card {
+      background: #FFFFFF;
+      border: 1px solid #EAE4D7;
+      border-left: 3.5px solid #0B435B;
+      border-radius: 6px;
+      padding: 4px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
     }
 
-    .item-bullet {
-      position: absolute;
-      left: -12px;
-      top: 0;
+    .guide-card-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
 
-    .item-icon {
-      margin-right: 3px;
+    .guide-card-icon {
+      font-size: 9pt;
     }
 
-    .item-name {
-      font-weight: 700;
+    .guide-card-title {
+      font-size: 8.5pt;
+      font-weight: 800;
       color: #111111;
     }
 
-    .item-desc {
-      color: #333333;
-    }
-
-    .guide-link-block {
-      margin-top: 2px;
-      line-height: 1.3;
-    }
-
-    .guide-link-anchor {
-      color: #0B435B;
-      text-decoration: underline;
-      font-size: 8.5pt;
-      font-weight: bold;
-    }
-
-    .guide-link-url {
-      color: #0B435B;
+    .guide-card-desc {
       font-size: 8pt;
-      display: block;
-      word-break: break-all;
+      color: #333333;
+      line-height: 1.35;
+    }
+
+    .guide-card-map {
+      margin-top: 1px;
+    }
+
+    .guide-card-map a {
+      color: #0B435B;
+      font-size: 7.8pt;
+      font-weight: 700;
+      text-decoration: underline;
     }
 
     .guide-divider {
       border: none;
-      border-top: 1.5px dashed #D3CCBC;
-      margin: 6px 0;
+      border-top: 1px dashed #D3CCBC;
+      margin: 2px 0;
     }
   </style>
 </head>
 <body>
 
-  {% set day_list = days if days is defined and days else [ {
-      'day_title': day_title,
-      'polaroid_image_url': polaroid_image_url,
-      'polaroid_label': polaroid_label,
-      'timeline_items': timeline_items,
-      'spot_detail': spot_detail,
-      'guide_title': guide_title,
-      'guide_sections': guide_sections
-  } ] %}
+  {% set day_data = day if day is defined else self._TemplateReference__context %}
+  {% set all_spots = spots if spots is defined and spots else ([spot_detail] if spot_detail is defined else []) %}
 
-  {% for day in day_list %}
-
-  <!-- ==========================================
-       PAGE 1: タイムライン & スポット詳細
-       ========================================== -->
+  <!-- ========================================================
+       PAGE 1: コース全体概要 ＆ 縦型タイムライン
+       ======================================================== -->
   <div class="page">
     
-    <!-- メイン見出し -->
-    <h1 class="day-main-title">
-      {% if '<br>' in day.day_title %}
-        {{ day.day_title | safe }}
-      {% elif '＆' in day.day_title %}
-        {{ day.day_title | replace('＆', '<br>＆') | safe }}
-      {% elif '裏道散策' in day.day_title and 'る裏道散策' not in day.day_title %}
-        {{ day.day_title | replace('裏道散策', '<br>る裏道散策') | safe }}
-      {% else %}
-        {{ day.day_title }}
-      {% endif %}
-    </h1>
+    <div class="page-header-block">
+      <div class="title-day-badge">{{ polaroid_label if polaroid_label else 'DAY 1' }}</div>
+      <h1 class="day-main-title">
+        {% set clean_title = day_title | replace("【Day 1】", "") | replace("【Day 2】", "") | replace("【Day 3】", "") | trim %}
+        {% if '＆' in clean_title %}
+          {{ clean_title | replace('＆', '<br>＆') | safe }}
+        {% else %}
+          {{ clean_title }}
+        {% endif %}
+      </h1>
+    </div>
 
-    <!-- 上段セクション: ポラロイド ＆ タイムライン -->
-    <div class="top-section">
+    <!-- 上段: ポラロイド写真 ＆ 縦型タイムライン -->
+    <div class="summary-section">
       
-      <!-- 左カラム: ポラロイド写真 -->
+      <!-- 左: ポラロイド -->
       <div class="polaroid-wrapper">
         <div class="masking-tape-top"></div>
         <div class="polaroid-card">
-          <img class="polaroid-img" src="{{ day.polaroid_image_url if day.polaroid_image_url else 'images/defaults/default_polaroid.svg' }}" alt="Day Photo">
-          <div class="polaroid-label">{{ day.polaroid_label if day.polaroid_label else 'DAY ' ~ loop.index }}</div>
+          <img class="polaroid-img" src="{{ polaroid_image_url if polaroid_image_url else 'images/defaults/default_polaroid.svg' }}" alt="Tour Photo">
+          <div class="polaroid-label">{{ polaroid_label if polaroid_label else 'DAY 1' }}</div>
           <!-- 青いお花スマイルステッカー -->
           <svg class="flower-sticker" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
             <circle cx="25" cy="12" r="10" fill="#2E71B8"/>
@@ -518,20 +574,22 @@
         </div>
       </div>
 
-      <!-- 右カラム: 縦型タイムライン -->
+      <!-- 右: 縦型タイムライン (一直線グリッド整列) -->
       <div class="timeline-wrapper">
-        <div class="timeline-container">
-          <div class="timeline-line"></div>
+        <div class="timeline-table">
+          <div class="timeline-rail"></div>
 
-          {% for item in day.timeline_items %}
-          <div class="timeline-item">
-            <div class="timeline-dot"></div>
-            <div class="timeline-time">
-              <div>{{ item.time_period }}</div>
-              <div>{{ item.time_range }}</div>
+          {% for item in timeline_items %}
+          <div class="timeline-row">
+            <div class="timeline-time-col">
+              <div class="time-badge-period">{{ item.time_period }}</div>
+              <div class="time-badge-range">{{ item.time_range }}</div>
             </div>
-            <div class="timeline-content">
-              <div class="timeline-category">{{ item.spot_category }}</div>
+            <div class="timeline-dot-col">
+              <div class="timeline-dot-circle"></div>
+            </div>
+            <div class="timeline-desc-col">
+              <div class="timeline-spot-category">{{ item.spot_category }}</div>
               <div class="timeline-spot-name">{{ item.spot_name }}</div>
             </div>
           </div>
@@ -542,115 +600,129 @@
 
     </div>
 
-    <!-- 中段: カプセル型見出しバー -->
-    <div class="spot-header-banner">
-      {{ day.spot_detail.spot_number }}：{{ day.spot_detail.spot_name }}{% if day.spot_detail.spot_facility %}（{{ day.spot_detail.spot_facility }}）{% endif %}
-    </div>
-
-    <!-- 下段: スポット詳細 (左写真 ＆ 右テキスト) -->
-    <div class="spot-detail-section">
-      
-      <!-- 左カラム: メイン写真 -->
-      <div class="spot-image-col">
-        <img class="spot-main-image" src="{{ day.spot_detail.spot_image_url if day.spot_detail.spot_image_url else 'images/defaults/default_spot.svg' }}" alt="{{ day.spot_detail.spot_name }}">
-        <div class="spot-decor-line"></div>
+    <!-- 下部: コース概要カード -->
+    <div class="day-overview-card">
+      <div class="overview-header">
+        <span style="font-size: 14pt;">📌</span>
+        <h3 class="overview-title">本日のコース見どころ ＆ コンセプト</h3>
       </div>
-
-      <!-- 右カラム: テキスト詳細 -->
-      <div class="spot-info-col">
-        
-        <!-- ジャンル・特徴 -->
-        <div class="info-group">
-          <div class="info-heading">ジャンル・特徴</div>
-          <div class="info-text">{{ day.spot_detail.genre_features }}</div>
-        </div>
-
-        <!-- 目安滞在時間 -->
-        <div class="info-group">
-          <div class="info-heading">目安滞在時間: {{ day.spot_detail.duration }}</div>
-        </div>
-
-        <!-- Googleマップ位置 -->
-        <div class="info-group">
-          <div class="info-heading">Googleマップ位置</div>
-          <div class="map-link-list">
-            {% for map_item in day.spot_detail.google_maps %}
-            <a class="map-link" href="{{ map_item.url }}">{{ map_item.label }}</a>
-            {% endfor %}
-          </div>
-        </div>
-
-        <!-- 店舗・詳細URL -->
-        <div class="info-group">
-          <div class="info-heading">店舗・詳細URL</div>
-          <div class="url-row">
-            <a class="detail-url-link" href="{{ day.spot_detail.store_url }}">{{ day.spot_detail.store_url_label }}</a>
-            {% if day.spot_detail.reservation_badge_image and 'stamp' in day.spot_detail.reservation_badge_image %}
-              <img class="reservation-stamp-img" src="{{ day.spot_detail.reservation_badge_image }}" alt="ご予約席">
-            {% else %}
-              <!-- 手書き風 Reservation only ご予約席 スタンプ -->
-              <div class="reservation-handwritten-wrapper">
-                <svg class="hand-arrow-svg" viewBox="0 0 70 30" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M4 14 C18 3, 38 27, 60 12" stroke="#E04330" stroke-width="2.6" stroke-linecap="round" fill="none"/>
-                  <path d="M50 8 L63 11 L56 22" stroke="#E04330" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                </svg>
-                <div class="reservation-text-block">
-                  <span class="res-en">Reservation onry</span>
-                  <span class="res-ja">ご 予 約 席</span>
-                </div>
-              </div>
-            {% endif %}
-          </div>
-        </div>
-
-        <!-- 見どころ・ローカルストーリー -->
-        <div class="info-group">
-          <div class="info-heading">見どころ・ローカルストーリー</div>
-          <div class="info-text">{{ day.spot_detail.local_story }}</div>
-        </div>
-
-        <!-- 注意点（Tips） -->
-        <div class="info-group">
-          <div class="info-heading-accent">注意点（Tips）</div>
-          <div class="info-text">{{ day.spot_detail.tips }}</div>
-        </div>
-
-      </div>
-
+      <p class="overview-text">
+        {{ day_summary if day_summary else '朝一番の静寂な寺社参拝から、職人技が息づく下町ストリート散策、そして相撲部屋ゆかりの絶品ちゃんこ鍋まで。大混雑を賢く避けるローカルインサイダーハックを盛り込んだ、安心・快適な特選ツアー行程です。' }}
+      </p>
     </div>
 
   </div>
 
-  <!-- ==========================================
-       PAGE 2: エリア快適ガイド
-       ========================================== -->
+  <!-- ========================================================
+       PAGE 2〜: 全スポット詳細カード (1ページに2スポットずつ)
+       ======================================================== -->
+  {% for spot_pair in all_spots | batch(2) %}
+  <div class="page spots-page">
+    
+    {% for spot in spot_pair %}
+    <div class="spot-card-item">
+      
+      <!-- カプセル型見出しバー -->
+      <div class="spot-header-banner">
+        {{ spot.spot_number }}：{{ spot.spot_name }}{% if spot.spot_facility %}（{{ spot.spot_facility }}）{% endif %}
+      </div>
+
+      <!-- スポット本文 -->
+      <div class="spot-card-body">
+        
+        <!-- 左: 写真 ＆ 滞在時間 -->
+        <div class="spot-photo-wrapper">
+          <img class="spot-photo-img" src="{{ spot.spot_image_url if spot.spot_image_url else 'images/defaults/default_spot.svg' }}" alt="{{ spot.spot_name }}">
+          <div class="spot-duration-badge">⏱ 目安滞在: {{ spot.duration }}</div>
+        </div>
+
+        <!-- 右: 詳細テキストブロック -->
+        <div class="spot-text-wrapper">
+          
+          <div class="spot-genre-text">{{ spot.genre_features }}</div>
+
+          <!-- Googleマップ -->
+          <div class="spot-info-block">
+            <span class="spot-block-label">Googleマップ位置:</span>
+            <div class="spot-map-row">
+              {% for m in spot.google_maps %}
+              <a class="spot-map-link" href="{{ m.url }}">{{ m.label }}</a>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- URL ＆ 予約スタンプ -->
+          {% if spot.store_url %}
+          <div class="spot-info-block">
+            <div class="spot-url-row">
+              <span class="spot-block-label">店舗・詳細URL:</span>
+              <a class="spot-detail-url" href="{{ spot.store_url }}">{{ spot.store_url_label if spot.store_url_label else '紹介ページ' }}</a>
+              {% if spot.has_reservation_badge %}
+                <div class="res-stamp-svg">
+                  <svg width="40" height="20" viewBox="0 0 70 30" fill="none">
+                    <path d="M4 14 C18 3, 38 27, 60 12" stroke="#E04330" stroke-width="3" stroke-linecap="round" fill="none"/>
+                    <path d="M50 8 L63 11 L56 22" stroke="#E04330" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                  </svg>
+                  <span style="font-family: 'Caveat', cursive; font-size: 13pt; font-weight: bold; color: #E04330;">Reservation</span>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+          {% endif %}
+
+          <!-- 見どころ・ローカルストーリー -->
+          <div class="spot-info-block">
+            <span class="spot-block-label">見どころ・ローカルストーリー:</span>
+            <p class="spot-block-content">{{ spot.local_story }}</p>
+          </div>
+
+          <!-- 注意点（Tips） -->
+          <div class="spot-info-block">
+            <span class="spot-block-label-accent">注意点（Tips）:</span>
+            <p class="spot-block-content">{{ spot.tips }}</p>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+    {% endfor %}
+
+  </div>
+  {% endfor %}
+
+  <!-- ========================================================
+       PAGE 最終: 快適ガイド (統一デザインカード)
+       ======================================================== -->
   <div class="page">
     
-    <!-- 上部カプセルバッジ -->
     <div class="guide-banner-header">
-      <div class="guide-badge">{{ day.guide_title }}</div>
+      <div class="guide-badge">{{ guide_title if guide_title else 'エリア快適ガイド' }}</div>
     </div>
 
-    <!-- ガイドコンテンツセクション一覧 -->
     <div class="guide-container">
       
-      {% for section in day.guide_sections %}
+      {% for section in guide_sections %}
       <div class="guide-section">
-        <h3 class="section-title">### {{ section.number }}. {{ section.title }}</h3>
+        <h3 class="section-title">{{ section.number }}. {{ section.title }}</h3>
         {% if section.lead %}
         <p class="section-lead">{{ section.lead }}</p>
         {% endif %}
 
-        <div class="item-list">
+        <div class="guide-items-grid">
           {% for item in section['items'] %}
-          <div class="guide-item">
-            <span class="item-bullet">-</span>
-            <span class="item-icon">{{ item.icon }}</span>
-            <span class="item-name">**{{ item.name }}**</span>{% if item.desc %}: <span class="item-desc">{{ item.desc }}</span>{% endif %}
+          <div class="guide-unified-card">
+            <div class="guide-card-header">
+              <span class="guide-card-icon">{{ item.icon }}</span>
+              <span class="guide-card-title">{{ item.name | replace('**', '') }}</span>
+            </div>
+            {% if item.desc %}
+            <p class="guide-card-desc">{{ item.desc }}</p>
+            {% endif %}
             {% if item.link_text %}
-            <div class="guide-link-block">
-              <span class="guide-link-anchor">{{ item.link_text }}</span>
-              <a class="guide-link-url" href="{{ item.link_url }}">({{ item.link_url }})</a>
+            <div class="guide-card-map">
+              <a href="{{ item.link_url }}">{{ item.link_text }}</a>
             </div>
             {% endif %}
           </div>
@@ -666,8 +738,6 @@
     </div>
 
   </div>
-
-  {% endfor %}
 
 </body>
 </html>
