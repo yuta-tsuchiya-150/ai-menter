@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 240" width="300" height="240">
+  <defs>
+    <linearGradient id="poloBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EFE8D8"/>
+      <stop offset="100%" stop-color="#DDD3BC"/>
+    </linearGradient>
+  </defs>
+  <rect width="300" height="240" fill="url(#poloBg)"/>
+  <!-- お盆 -->
+  <rect x="35" y="40" width="230" height="160" rx="16" fill="#8C5034" stroke="#683820" stroke-width="4"/>
+  <rect x="42" y="47" width="216" height="146" rx="12" fill="#B36F48"/>
+  <!-- 抹茶碗 -->
+  <circle cx="110" cy="120" r="42" fill="#2C2C28" stroke="#1A1A16" stroke-width="3"/>
+  <circle cx="110" cy="120" r="36" fill="#587A38"/>
+  <ellipse cx="110" cy="115" rx="30" ry="24" fill="#6B9143" opacity="0.85"/>
+  <circle cx="100" cy="110" r="8" fill="#7FA850" opacity="0.7"/>
+  <!-- 和菓子 -->
+  <ellipse cx="190" cy="120" rx="32" ry="26" fill="#FFFBF5" stroke="#E6DAC8" stroke-width="2"/>
+  <path d="M190 102 C196 112 204 122 190 134 C176 122 184 112 190 102 Z" fill="#E64A58"/>
+  <!-- 桜の花びら -->
+  <path d="M150 75 Q158 80 160 88 Q152 90 148 82 Z" fill="#FFAEC0" opacity="0.8"/>
+  <path d="M225 155 Q235 158 238 168 Q228 170 223 162 Z" fill="#FFAEC0" opacity="0.8"/>
+</svg>

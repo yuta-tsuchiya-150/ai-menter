@@ -1,0 +1,177 @@
+{
+  "day_title": "【Day 1】浅草の粋と相撲文化に触れる下町探訪＆名物鳥ちゃんこ",
+  "polaroid_image_url": "images/defaults/default_polaroid.svg",
+  "polaroid_label": "DAY 1",
+  "timeline_items": [
+    {
+      "time_period": "午前",
+      "time_range": "（10:00〜）",
+      "spot_category": "スポット1:（観光）",
+      "spot_name": "浅草文化観光センター展望台（浅草）"
+    },
+    {
+      "time_period": "午前",
+      "time_range": "（10:45〜）",
+      "spot_category": "スポット2:（観光）",
+      "spot_name": "浅草寺 本堂参拝＆奥山・浅草神社"
+    },
+    {
+      "time_period": "ランチ",
+      "time_range": "（12:30〜）",
+      "spot_category": "スポット3:（食事）",
+      "spot_name": "割烹 ちゃんこ 大潮（田原町・寿）"
+    },
+    {
+      "time_period": "午後",
+      "time_range": "（14:30〜）",
+      "spot_category": "スポット4:（観光）",
+      "spot_name": "かっぱ橋道具街・職人包丁巡り"
+    },
+    {
+      "time_period": "夕方",
+      "time_range": "（16:30〜）",
+      "spot_category": "スポット5:（観光）",
+      "spot_name": "上野恩賜公園 ＆ 不忍池弁天堂"
+    },
+    {
+      "time_period": "ディナー",
+      "time_range": "（18:30〜）",
+      "spot_category": "スポット6:（食事）",
+      "spot_name": "上野 韻松亭（季節の豆菜和食）"
+    }
+  ],
+  "spot_detail": {
+    "spot_number": "スポット3",
+    "spot_name": "割烹 ちゃんこ 大潮",
+    "spot_facility": "元力士直伝・伝統ちゃんこ鍋",
+    "spot_image_url": "images/defaults/default_spot.svg",
+    "genre_features": "元幕内力士が創業した浅草名店＆豚肉NG安心の伝統鳥ちゃんこ",
+    "duration": "90分",
+    "google_maps": [
+      {
+        "label": "マップ(google map): 割烹 ちゃんこ 大潮",
+        "url": "https://maps.google.com/?q=Chanko+Oshio+Taito"
+      },
+      {
+        "label": "マップ(google map): 浅草文化観光センター",
+        "url": "https://maps.google.com/?q=Asakusa+Culture+Tourist+Information+Center"
+      }
+    ],
+    "store_url_label": "紹介・公式情報ページ",
+    "store_url": "https://tabelog.com/tokyo/A1311/A131102/13016839/",
+    "reservation_badge_image": "images/reservation_stamp.png",
+    "local_story": "大相撲・時津風部屋出身の元幕内力士が創業した浅草屈指の本格ちゃんこ割烹です。看板メニューの「鳥ソップ炊き」は、厳選した国産鶏ガラと香味野菜をじっくり煮込んだ黄金スープで、豚肉を一切使用していません。ふっくらジューシーな特製鶏つみれと旬の野菜が溶け合う深いコクは、海外の食通カップルからも大絶賛されています。",
+    "tips": "昼夜ともに人気店のため、事前オンラインまたは電話予約が必須です。「豚肉NG」の旨を予約時に伝えると、鍋以外の小鉢も含め完全にポークフリーで対応してくれます。満席時のプランBは近隣の「ちゃんこ巴潟」がおすすめです。"
+  },
+  "guide_title": "浅草・上野 快適ガイド",
+  "guide_sections": [
+    {
+      "number": "1",
+      "title": "荷物・コインロッカー（Coin Lockers）",
+      "lead": "雷門周辺は通路が狭く人混みが激しいため、身軽に散策するのが鉄則です。",
+      "items": [
+        {
+          "icon": "📍",
+          "name": "つくばエクスプレス浅草駅（地下ロッカー）",
+          "desc": "観光中心部から近く、東武・銀座線側より空きが多い穴場スポット",
+          "link_text": "👉 [Googleマップで位置を確認]",
+          "link_url": "https://www.google.com/maps/search/?api=1&query=TX+Asakusa+Station+Lockers"
+        },
+        {
+          "icon": "📍",
+          "name": "JR上野駅 中央改札口周辺ロッカー",
+          "desc": "大型スーツケースが楽々入る特大コインロッカーが多数完備",
+          "link_text": "👉 [Googleマップで位置を確認]",
+          "link_url": "https://www.google.com/maps/search/?api=1&query=JR+Ueno+Station+Central+Lockers"
+        },
+        {
+          "icon": "💡",
+          "name": "裏ワザ",
+          "desc": "浅草文化観光センター1階で手荷物一時預かりサービスも実施しています。"
+        }
+      ]
+    },
+    {
+      "number": "2",
+      "title": "交通・スムーズな移動（Transport & Access）",
+      "lead": null,
+      "items": [
+        {
+          "icon": "🚇",
+          "name": "東京メトロ銀座線でわずか5分",
+          "desc": "浅草駅から上野駅までは銀座線で直通5分。SuicaやPASMOのスマホタッチ乗車で券売機に並ばず乗車可能です。"
+        },
+        {
+          "icon": "🚶",
+          "name": "かっぱ橋〜上野間の散策",
+          "desc": "かっぱ橋道具街から上野公園・不忍池までは徒歩約15分。下町の情緒ある裏路地散策ルートとして最適です。"
+        }
+      ]
+    },
+    {
+      "number": "3",
+      "title": "公衆トイレ・絶景休憩スポット（Restrooms & Views）",
+      "lead": "浅草・上野エリアには無料で利用できる景観抜群の休憩ポイントがあります。",
+      "items": [
+        {
+          "icon": "📍",
+          "name": "浅草文化観光センター 8階展望テラス",
+          "desc": "入場無料で雷門・仲見世・本堂を一望。カフェと清潔なトイレ完備",
+          "link_text": "👉 [Googleマップで位置を確認]",
+          "link_url": "https://www.google.com/maps/search/?api=1&query=Asakusa+Culture+Tourist+Information+Center"
+        },
+        {
+          "icon": "📍",
+          "name": "上野公園 不忍池畔ベンチテラス",
+          "desc": "水辺の風が心地よく、夕暮れ時の休憩やテイクアウトカフェに最高",
+          "link_text": "👉 [Googleマップで位置を確認]",
+          "link_url": "https://www.google.com/maps/search/?api=1&query=Shinobazu+Pond+Ueno"
+        }
+      ]
+    },
+    {
+      "number": "4",
+      "title": "街歩きマナー＆ルール（Local Etiquette）",
+      "lead": null,
+      "items": [
+        {
+          "icon": "🍡",
+          "name": "仲見世通りの食べ歩きマナー",
+          "desc": "浅草仲見世では歩きながらの飲食は禁止されています。購入した店先または指定イートインスペースで召し上がりください。"
+        },
+        {
+          "icon": "⛩️",
+          "name": "浅草寺・神社での参拝作法",
+          "desc": "本堂内は帽子・サングラスを外し、撮影禁止エリアではルールを守って静かに参拝しましょう。"
+        }
+      ]
+    },
+    {
+      "number": "5",
+      "title": "緊急連絡先＆観光ヘルプ（Emergency Contacts）",
+      "lead": "トラブルや道に迷った際は、以下の日本語・英語対応窓口をご利用ください。",
+      "items": [
+        {
+          "icon": "🚨",
+          "name": "警察（雷門前交番）",
+          "desc": "110（雷門のすぐ目の前にあり、外国人対応にも慣れています）"
+        },
+        {
+          "icon": "🚑",
+          "name": "救急・消防（ケガ・急病）",
+          "desc": "119"
+        },
+        {
+          "icon": "ℹ️",
+          "name": "浅草文化観光センター（案内カウンター）",
+          "desc": "1階にて英語・中国語・韓国語スタッフが常駐（9:00〜20:00）"
+        },
+        {
+          "icon": "🏥",
+          "name": "東京都保健医療情報センター（ひまわり）",
+          "desc": "03-5285-8181（外国語による医療機関・夜間診療案内）"
+        }
+      ]
+    }
+  ]
+}

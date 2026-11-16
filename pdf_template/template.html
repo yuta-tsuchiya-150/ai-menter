@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>{{ day_title }}</title>
+  <title>{{ day_title if day_title is defined else (days[0].day_title if days is defined else 'Custom Tour Guide') }}</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Caveat:wght@700&family=Yomogi&family=M+PLUS+Rounded+1c:wght@700;800&display=swap');
 
@@ -37,6 +37,8 @@
       position: relative;
       overflow: hidden;
       page-break-after: always;
+      page-break-inside: avoid;
+      break-inside: avoid;
       display: flex;
       flex-direction: column;
     }
@@ -48,12 +50,14 @@
     /* メインタイトル */
     .day-main-title {
       color: #0B435B;
-      font-size: 24pt;
+      font-size: 23pt;
       font-weight: 800;
       line-height: 1.25;
       letter-spacing: 0.5px;
       margin-bottom: 16px;
       max-width: 680px;
+      word-break: keep-all;
+      overflow-wrap: break-word;
     }
 
     /* 上段2カラム: ポラロイド ＆ タイムライン */
@@ -101,6 +105,7 @@
       object-fit: cover;
       display: block;
       border-radius: 1px;
+      background-color: #EEE8DC;
     }
 
     .polaroid-label {
@@ -203,6 +208,9 @@
       letter-spacing: 0.5px;
       margin-bottom: 18px;
       box-shadow: 0 2px 5px rgba(11, 67, 91, 0.2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     /* 下段: スポット詳細 (左写真 ＆ 右テキスト) */
@@ -230,6 +238,7 @@
       border: 2px solid #1A1A1A;
       display: block;
       box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.15);
+      background-color: #EEE8DC;
     }
 
     .spot-decor-line {
@@ -338,8 +347,13 @@
       margin-left: 2px;
     }
 
+    .reservation-stamp-img {
+      height: 38px;
+      object-fit: contain;
+    }
+
     /* ========================================================
-       PAGE 2: 渋谷快適ガイド
+       PAGE 2: エリア快適ガイド
        ======================================================== */
 
     .guide-banner-header {
@@ -369,6 +383,8 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
+      page-break-inside: avoid;
+      break-inside: avoid;
     }
 
     .section-title {
@@ -448,13 +464,35 @@
 </head>
 <body>
 
+  {% set day_list = days if days is defined and days else [ {
+      'day_title': day_title,
+      'polaroid_image_url': polaroid_image_url,
+      'polaroid_label': polaroid_label,
+      'timeline_items': timeline_items,
+      'spot_detail': spot_detail,
+      'guide_title': guide_title,
+      'guide_sections': guide_sections
+  } ] %}
+
+  {% for day in day_list %}
+
   <!-- ==========================================
        PAGE 1: タイムライン & スポット詳細
        ========================================== -->
   <div class="page">
     
     <!-- メイン見出し -->
-    <h1 class="day-main-title">{{ day_title | replace("裏道散策", "<br>る裏道散策") if "裏道散策" in day_title and "る裏道散策" not in day_title else day_title }}</h1>
+    <h1 class="day-main-title">
+      {% if '<br>' in day.day_title %}
+        {{ day.day_title | safe }}
+      {% elif '＆' in day.day_title %}
+        {{ day.day_title | replace('＆', '<br>＆') | safe }}
+      {% elif '裏道散策' in day.day_title and 'る裏道散策' not in day.day_title %}
+        {{ day.day_title | replace('裏道散策', '<br>る裏道散策') | safe }}
+      {% else %}
+        {{ day.day_title }}
+      {% endif %}
+    </h1>
 
     <!-- 上段セクション: ポラロイド ＆ タイムライン -->
     <div class="top-section">
@@ -463,19 +501,16 @@
       <div class="polaroid-wrapper">
         <div class="masking-tape-top"></div>
         <div class="polaroid-card">
-          <img class="polaroid-img" src="{{ polaroid_image_url }}" alt="Day Photo">
-          <div class="polaroid-label">{{ polaroid_label }}</div>
+          <img class="polaroid-img" src="{{ day.polaroid_image_url if day.polaroid_image_url else 'images/defaults/default_polaroid.svg' }}" alt="Day Photo">
+          <div class="polaroid-label">{{ day.polaroid_label if day.polaroid_label else 'DAY ' ~ loop.index }}</div>
           <!-- 青いお花スマイルステッカー -->
           <svg class="flower-sticker" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <!-- 5枚の花びら -->
             <circle cx="25" cy="12" r="10" fill="#2E71B8"/>
             <circle cx="37" cy="21" r="10" fill="#2E71B8"/>
             <circle cx="33" cy="35" r="10" fill="#2E71B8"/>
             <circle cx="17" cy="35" r="10" fill="#2E71B8"/>
             <circle cx="13" cy="21" r="10" fill="#2E71B8"/>
-            <!-- 中央の黄色い顔 -->
             <circle cx="25" cy="25" r="12" fill="#F4A92A"/>
-            <!-- 笑顔 -->
             <circle cx="20.5" cy="23" r="1.5" fill="#1A1A1A"/>
             <circle cx="29.5" cy="23" r="1.5" fill="#1A1A1A"/>
             <path d="M20 27 C22 30.5, 28 30.5, 30 27" stroke="#1A1A1A" stroke-width="1.8" stroke-linecap="round" fill="none"/>
@@ -488,7 +523,7 @@
         <div class="timeline-container">
           <div class="timeline-line"></div>
 
-          {% for item in timeline_items %}
+          {% for item in day.timeline_items %}
           <div class="timeline-item">
             <div class="timeline-dot"></div>
             <div class="timeline-time">
@@ -509,7 +544,7 @@
 
     <!-- 中段: カプセル型見出しバー -->
     <div class="spot-header-banner">
-      {{ spot_detail.spot_number }}：{{ spot_detail.spot_name }}（{{ spot_detail.spot_facility }}）
+      {{ day.spot_detail.spot_number }}：{{ day.spot_detail.spot_name }}{% if day.spot_detail.spot_facility %}（{{ day.spot_detail.spot_facility }}）{% endif %}
     </div>
 
     <!-- 下段: スポット詳細 (左写真 ＆ 右テキスト) -->
@@ -517,7 +552,7 @@
       
       <!-- 左カラム: メイン写真 -->
       <div class="spot-image-col">
-        <img class="spot-main-image" src="{{ spot_detail.spot_image_url }}" alt="{{ spot_detail.spot_name }}">
+        <img class="spot-main-image" src="{{ day.spot_detail.spot_image_url if day.spot_detail.spot_image_url else 'images/defaults/default_spot.svg' }}" alt="{{ day.spot_detail.spot_name }}">
         <div class="spot-decor-line"></div>
       </div>
 
@@ -527,19 +562,19 @@
         <!-- ジャンル・特徴 -->
         <div class="info-group">
           <div class="info-heading">ジャンル・特徴</div>
-          <div class="info-text">{{ spot_detail.genre_features }}</div>
+          <div class="info-text">{{ day.spot_detail.genre_features }}</div>
         </div>
 
         <!-- 目安滞在時間 -->
         <div class="info-group">
-          <div class="info-heading">目安滞在時間: {{ spot_detail.duration }}</div>
+          <div class="info-heading">目安滞在時間: {{ day.spot_detail.duration }}</div>
         </div>
 
         <!-- Googleマップ位置 -->
         <div class="info-group">
           <div class="info-heading">Googleマップ位置</div>
           <div class="map-link-list">
-            {% for map_item in spot_detail.google_maps %}
+            {% for map_item in day.spot_detail.google_maps %}
             <a class="map-link" href="{{ map_item.url }}">{{ map_item.label }}</a>
             {% endfor %}
           </div>
@@ -549,31 +584,35 @@
         <div class="info-group">
           <div class="info-heading">店舗・詳細URL</div>
           <div class="url-row">
-            <a class="detail-url-link" href="{{ spot_detail.store_url }}">{{ spot_detail.store_url_label }}</a>
-            <!-- 手書き風 Reservation only ご予約席 スタンプ -->
-            <div class="reservation-handwritten-wrapper">
-              <svg class="hand-arrow-svg" viewBox="0 0 70 30" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M4 14 C18 3, 38 27, 60 12" stroke="#E04330" stroke-width="2.6" stroke-linecap="round" fill="none"/>
-                <path d="M50 8 L63 11 L56 22" stroke="#E04330" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-              </svg>
-              <div class="reservation-text-block">
-                <span class="res-en">Reservation onry</span>
-                <span class="res-ja">ご 予 約 席</span>
+            <a class="detail-url-link" href="{{ day.spot_detail.store_url }}">{{ day.spot_detail.store_url_label }}</a>
+            {% if day.spot_detail.reservation_badge_image and 'stamp' in day.spot_detail.reservation_badge_image %}
+              <img class="reservation-stamp-img" src="{{ day.spot_detail.reservation_badge_image }}" alt="ご予約席">
+            {% else %}
+              <!-- 手書き風 Reservation only ご予約席 スタンプ -->
+              <div class="reservation-handwritten-wrapper">
+                <svg class="hand-arrow-svg" viewBox="0 0 70 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M4 14 C18 3, 38 27, 60 12" stroke="#E04330" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+                  <path d="M50 8 L63 11 L56 22" stroke="#E04330" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                </svg>
+                <div class="reservation-text-block">
+                  <span class="res-en">Reservation onry</span>
+                  <span class="res-ja">ご 予 約 席</span>
+                </div>
               </div>
-            </div>
+            {% endif %}
           </div>
         </div>
 
         <!-- 見どころ・ローカルストーリー -->
         <div class="info-group">
           <div class="info-heading">見どころ・ローカルストーリー</div>
-          <div class="info-text">{{ spot_detail.local_story }}</div>
+          <div class="info-text">{{ day.spot_detail.local_story }}</div>
         </div>
 
         <!-- 注意点（Tips） -->
         <div class="info-group">
           <div class="info-heading-accent">注意点（Tips）</div>
-          <div class="info-text">{{ spot_detail.tips }}</div>
+          <div class="info-text">{{ day.spot_detail.tips }}</div>
         </div>
 
       </div>
@@ -583,19 +622,19 @@
   </div>
 
   <!-- ==========================================
-       PAGE 2: エリア快適ガイド (渋谷快適ガイド)
+       PAGE 2: エリア快適ガイド
        ========================================== -->
   <div class="page">
     
     <!-- 上部カプセルバッジ -->
     <div class="guide-banner-header">
-      <div class="guide-badge">{{ guide_title }}</div>
+      <div class="guide-badge">{{ day.guide_title }}</div>
     </div>
 
     <!-- ガイドコンテンツセクション一覧 -->
     <div class="guide-container">
       
-      {% for section in guide_sections %}
+      {% for section in day.guide_sections %}
       <div class="guide-section">
         <h3 class="section-title">### {{ section.number }}. {{ section.title }}</h3>
         {% if section.lead %}
@@ -627,6 +666,8 @@
     </div>
 
   </div>
+
+  {% endfor %}
 
 </body>
 </html>

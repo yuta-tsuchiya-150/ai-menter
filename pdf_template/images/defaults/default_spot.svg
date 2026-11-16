@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2D5A7B"/>
+      <stop offset="50%" stop-color="#1B3850"/>
+      <stop offset="100%" stop-color="#0E1E2B"/>
+    </linearGradient>
+    <linearGradient id="sunGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FF7657"/>
+      <stop offset="100%" stop-color="#E04330"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bgGrad)"/>
+  <!-- 太陽 -->
+  <circle cx="200" cy="110" r="55" fill="url(#sunGrad)" opacity="0.9"/>
+  <!-- 富士山シルエット -->
+  <path d="M120 250 L185 145 L200 152 L215 145 L280 250 Z" fill="#E8EEF5" opacity="0.95"/>
+  <path d="M70 300 L170 170 L230 170 L330 300 Z" fill="#3B5A75" opacity="0.8"/>
+  <path d="M0 300 L120 220 L280 300 Z" fill="#203545" opacity="0.9"/>
+  <path d="M220 300 L320 230 L400 290 L400 300 Z" fill="#182A38"/>
+  <!-- 雲 -->
+  <path d="M50 120 Q80 110 110 120 Q140 130 130 140 Q100 145 70 140 Z" fill="#FFFFFF" opacity="0.3"/>
+  <path d="M270 90 Q300 80 330 90 Q360 100 350 110 Q320 115 290 110 Z" fill="#FFFFFF" opacity="0.25"/>
+  <!-- 和風テキスト -->
+  <text x="200" y="275" font-family="'Noto Sans JP', sans-serif" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle" letter-spacing="3" opacity="0.9">JAPAN TRAVEL TOUR</text>
+</svg>
