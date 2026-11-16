@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ day_title }}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Caveat:wght@700&family=Yomogi&family=M+PLUS+Rounded+1c:wght@700;800&display=swap');
+
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif;
+      background-color: #FAF6ED;
+      color: #2B2B2B;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* A4ページ設定 (210mm x 297mm) */
+    .page {
+      width: 210mm;
+      height: 297mm;
+      min-height: 297mm;
+      max-height: 297mm;
+      padding: 15mm 16mm 14mm 16mm;
+      margin: 0 auto;
+      background-color: #FAF6ED;
+      position: relative;
+      overflow: hidden;
+      page-break-after: always;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ========================================================
+       PAGE 1: タイムライン & スポット詳細
+       ======================================================== */
+
+    /* メインタイトル */
+    .day-main-title {
+      color: #0B435B;
+      font-size: 24pt;
+      font-weight: 800;
+      line-height: 1.25;
+      letter-spacing: 0.5px;
+      margin-bottom: 16px;
+      max-width: 680px;
+    }
+
+    /* 上段2カラム: ポラロイド ＆ タイムライン */
+    .top-section {
+      display: flex;
+      gap: 26px;
+      align-items: flex-start;
+      margin-bottom: 18px;
+    }
+
+    /* 左: ポラロイド風写真カード */
+    .polaroid-wrapper {
+      width: 185px;
+      flex-shrink: 0;
+      position: relative;
+      padding-top: 10px;
+    }
+
+    /* マスキングテープ (チェック柄) */
+    .masking-tape-top {
+      position: absolute;
+      top: -2px;
+      left: 10px;
+      width: 46px;
+      height: 20px;
+      background: repeating-linear-gradient(45deg, #E65565, #E65565 6px, #FFFFFF 6px, #FFFFFF 12px);
+      opacity: 0.88;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+      transform: rotate(-15deg);
+      z-index: 10;
+    }
+
+    .polaroid-card {
+      background: #FFFFFF;
+      padding: 8px 8px 12px 8px;
+      border-radius: 2px;
+      box-shadow: 2px 4px 12px rgba(0, 0, 0, 0.14);
+      transform: rotate(-3deg);
+      position: relative;
+    }
+
+    .polaroid-img {
+      width: 100%;
+      height: 140px;
+      object-fit: cover;
+      display: block;
+      border-radius: 1px;
+    }
+
+    .polaroid-label {
+      text-align: center;
+      font-size: 13pt;
+      font-weight: 900;
+      color: #0B435B;
+      letter-spacing: 2px;
+      margin-top: 7px;
+    }
+
+    /* ポラロイド装飾ステッカー (お花スマイル) */
+    .flower-sticker {
+      position: absolute;
+      bottom: -8px;
+      right: -8px;
+      width: 38px;
+      height: 38px;
+      z-index: 10;
+      filter: drop-shadow(1px 2px 3px rgba(0,0,0,0.18));
+    }
+
+    /* 右: 縦型タイムライン */
+    .timeline-wrapper {
+      flex-grow: 1;
+      padding-left: 6px;
+    }
+
+    .timeline-container {
+      position: relative;
+      padding-left: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    /* タイムラインの縦線 */
+    .timeline-line {
+      position: absolute;
+      left: 4px;
+      top: 6px;
+      bottom: 8px;
+      width: 2px;
+      background-color: #E0533C;
+    }
+
+    .timeline-item {
+      position: relative;
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+    }
+
+    /* 赤い丸マーカー */
+    .timeline-dot {
+      position: absolute;
+      left: -22px;
+      top: 4px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background-color: #E0533C;
+      z-index: 2;
+    }
+
+    .timeline-time {
+      width: 80px;
+      flex-shrink: 0;
+      color: #D84A38;
+      font-size: 9.5pt;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .timeline-content {
+      flex-grow: 1;
+      line-height: 1.3;
+    }
+
+    .timeline-category {
+      font-size: 8.8pt;
+      color: #333333;
+      margin-bottom: 1px;
+    }
+
+    .timeline-spot-name {
+      font-size: 10.2pt;
+      font-weight: 700;
+      color: #111111;
+    }
+
+    /* 中段: カプセル型見出しバー */
+    .spot-header-banner {
+      background-color: #0B435B;
+      color: #FFFFFF;
+      border-radius: 9999px;
+      padding: 9px 24px;
+      font-size: 13.5pt;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 5px rgba(11, 67, 91, 0.2);
+    }
+
+    /* 下段: スポット詳細 (左写真 ＆ 右テキスト) */
+    .spot-detail-section {
+      display: flex;
+      gap: 22px;
+      align-items: flex-start;
+      flex-grow: 1;
+    }
+
+    /* 左カラム: メイン写真 */
+    .spot-image-col {
+      width: 195px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .spot-main-image {
+      width: 100%;
+      height: 200px;
+      object-fit: cover;
+      border-radius: 16px;
+      border: 2px solid #1A1A1A;
+      display: block;
+      box-shadow: 2px 4px 10px rgba(0, 0, 0, 0.15);
+    }
+
+    .spot-decor-line {
+      width: 2px;
+      height: 60px;
+      background-color: #E0533C;
+      margin-top: 14px;
+    }
+
+    /* 右カラム: テキスト詳細 */
+    .spot-info-col {
+      flex-grow: 1;
+      font-size: 9.2pt;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .info-group {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .info-heading {
+      font-size: 10.5pt;
+      font-weight: 800;
+      color: #0B435B;
+      margin-bottom: 1px;
+    }
+
+    .info-heading-accent {
+      font-size: 10.5pt;
+      font-weight: 800;
+      color: #D84A38;
+      margin-bottom: 1px;
+    }
+
+    .info-text {
+      color: #2B2B2B;
+      font-size: 9.2pt;
+      line-height: 1.52;
+    }
+
+    .map-link-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .map-link {
+      color: #0B435B;
+      text-decoration: underline;
+      font-size: 9.2pt;
+    }
+
+    .url-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      position: relative;
+    }
+
+    .detail-url-link {
+      color: #0B435B;
+      text-decoration: underline;
+      font-size: 9.2pt;
+    }
+
+    /* 手書き風 Reservation only ご予約席 バッジ */
+    .reservation-handwritten-wrapper {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: 10px;
+    }
+
+    .hand-arrow-svg {
+      width: 58px;
+      height: 28px;
+      overflow: visible;
+    }
+
+    .reservation-text-block {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      color: #E04330;
+      line-height: 1.05;
+    }
+
+    .res-en {
+      font-family: 'Caveat', 'Comic Sans MS', cursive;
+      font-size: 18pt;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+
+    .res-ja {
+      font-family: 'Yomogi', 'Noto Sans JP', sans-serif;
+      font-size: 9.5pt;
+      font-weight: 700;
+      letter-spacing: 3px;
+      margin-top: 1px;
+      margin-left: 2px;
+    }
+
+    /* ========================================================
+       PAGE 2: 渋谷快適ガイド
+       ======================================================== */
+
+    .guide-banner-header {
+      margin-bottom: 18px;
+    }
+
+    .guide-badge {
+      display: inline-block;
+      background-color: #0B435B;
+      color: #FFFFFF;
+      border-radius: 9999px;
+      padding: 8px 34px;
+      font-size: 15pt;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      box-shadow: 0 2px 5px rgba(11, 67, 91, 0.2);
+    }
+
+    .guide-container {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-grow: 1;
+    }
+
+    .guide-section {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .section-title {
+      font-size: 10.5pt;
+      font-weight: 800;
+      color: #1A1A1A;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .section-lead {
+      font-size: 8.8pt;
+      color: #333333;
+      line-height: 1.4;
+      margin-bottom: 2px;
+    }
+
+    .item-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding-left: 12px;
+    }
+
+    .guide-item {
+      font-size: 8.8pt;
+      line-height: 1.42;
+      color: #2B2B2B;
+      position: relative;
+    }
+
+    .item-bullet {
+      position: absolute;
+      left: -12px;
+      top: 0;
+    }
+
+    .item-icon {
+      margin-right: 3px;
+    }
+
+    .item-name {
+      font-weight: 700;
+      color: #111111;
+    }
+
+    .item-desc {
+      color: #333333;
+    }
+
+    .guide-link-block {
+      margin-top: 2px;
+      line-height: 1.3;
+    }
+
+    .guide-link-anchor {
+      color: #0B435B;
+      text-decoration: underline;
+      font-size: 8.5pt;
+      font-weight: bold;
+    }
+
+    .guide-link-url {
+      color: #0B435B;
+      font-size: 8pt;
+      display: block;
+      word-break: break-all;
+    }
+
+    .guide-divider {
+      border: none;
+      border-top: 1.5px dashed #D3CCBC;
+      margin: 6px 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==========================================
+       PAGE 1: タイムライン & スポット詳細
+       ========================================== -->
+  <div class="page">
+    
+    <!-- メイン見出し -->
+    <h1 class="day-main-title">{{ day_title | replace("裏道散策", "<br>る裏道散策") if "裏道散策" in day_title and "る裏道散策" not in day_title else day_title }}</h1>
+
+    <!-- 上段セクション: ポラロイド ＆ タイムライン -->
+    <div class="top-section">
+      
+      <!-- 左カラム: ポラロイド写真 -->
+      <div class="polaroid-wrapper">
+        <div class="masking-tape-top"></div>
+        <div class="polaroid-card">
+          <img class="polaroid-img" src="{{ polaroid_image_url }}" alt="Day Photo">
+          <div class="polaroid-label">{{ polaroid_label }}</div>
+          <!-- 青いお花スマイルステッカー -->
+          <svg class="flower-sticker" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- 5枚の花びら -->
+            <circle cx="25" cy="12" r="10" fill="#2E71B8"/>
+            <circle cx="37" cy="21" r="10" fill="#2E71B8"/>
+            <circle cx="33" cy="35" r="10" fill="#2E71B8"/>
+            <circle cx="17" cy="35" r="10" fill="#2E71B8"/>
+            <circle cx="13" cy="21" r="10" fill="#2E71B8"/>
+            <!-- 中央の黄色い顔 -->
+            <circle cx="25" cy="25" r="12" fill="#F4A92A"/>
+            <!-- 笑顔 -->
+            <circle cx="20.5" cy="23" r="1.5" fill="#1A1A1A"/>
+            <circle cx="29.5" cy="23" r="1.5" fill="#1A1A1A"/>
+            <path d="M20 27 C22 30.5, 28 30.5, 30 27" stroke="#1A1A1A" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- 右カラム: 縦型タイムライン -->
+      <div class="timeline-wrapper">
+        <div class="timeline-container">
+          <div class="timeline-line"></div>
+
+          {% for item in timeline_items %}
+          <div class="timeline-item">
+            <div class="timeline-dot"></div>
+            <div class="timeline-time">
+              <div>{{ item.time_period }}</div>
+              <div>{{ item.time_range }}</div>
+            </div>
+            <div class="timeline-content">
+              <div class="timeline-category">{{ item.spot_category }}</div>
+              <div class="timeline-spot-name">{{ item.spot_name }}</div>
+            </div>
+          </div>
+          {% endfor %}
+
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 中段: カプセル型見出しバー -->
+    <div class="spot-header-banner">
+      {{ spot_detail.spot_number }}：{{ spot_detail.spot_name }}（{{ spot_detail.spot_facility }}）
+    </div>
+
+    <!-- 下段: スポット詳細 (左写真 ＆ 右テキスト) -->
+    <div class="spot-detail-section">
+      
+      <!-- 左カラム: メイン写真 -->
+      <div class="spot-image-col">
+        <img class="spot-main-image" src="{{ spot_detail.spot_image_url }}" alt="{{ spot_detail.spot_name }}">
+        <div class="spot-decor-line"></div>
+      </div>
+
+      <!-- 右カラム: テキスト詳細 -->
+      <div class="spot-info-col">
+        
+        <!-- ジャンル・特徴 -->
+        <div class="info-group">
+          <div class="info-heading">ジャンル・特徴</div>
+          <div class="info-text">{{ spot_detail.genre_features }}</div>
+        </div>
+
+        <!-- 目安滞在時間 -->
+        <div class="info-group">
+          <div class="info-heading">目安滞在時間: {{ spot_detail.duration }}</div>
+        </div>
+
+        <!-- Googleマップ位置 -->
+        <div class="info-group">
+          <div class="info-heading">Googleマップ位置</div>
+          <div class="map-link-list">
+            {% for map_item in spot_detail.google_maps %}
+            <a class="map-link" href="{{ map_item.url }}">{{ map_item.label }}</a>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- 店舗・詳細URL -->
+        <div class="info-group">
+          <div class="info-heading">店舗・詳細URL</div>
+          <div class="url-row">
+            <a class="detail-url-link" href="{{ spot_detail.store_url }}">{{ spot_detail.store_url_label }}</a>
+            <!-- 手書き風 Reservation only ご予約席 スタンプ -->
+            <div class="reservation-handwritten-wrapper">
+              <svg class="hand-arrow-svg" viewBox="0 0 70 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M4 14 C18 3, 38 27, 60 12" stroke="#E04330" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+                <path d="M50 8 L63 11 L56 22" stroke="#E04330" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+              </svg>
+              <div class="reservation-text-block">
+                <span class="res-en">Reservation onry</span>
+                <span class="res-ja">ご 予 約 席</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 見どころ・ローカルストーリー -->
+        <div class="info-group">
+          <div class="info-heading">見どころ・ローカルストーリー</div>
+          <div class="info-text">{{ spot_detail.local_story }}</div>
+        </div>
+
+        <!-- 注意点（Tips） -->
+        <div class="info-group">
+          <div class="info-heading-accent">注意点（Tips）</div>
+          <div class="info-text">{{ spot_detail.tips }}</div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- ==========================================
+       PAGE 2: エリア快適ガイド (渋谷快適ガイド)
+       ========================================== -->
+  <div class="page">
+    
+    <!-- 上部カプセルバッジ -->
+    <div class="guide-banner-header">
+      <div class="guide-badge">{{ guide_title }}</div>
+    </div>
+
+    <!-- ガイドコンテンツセクション一覧 -->
+    <div class="guide-container">
+      
+      {% for section in guide_sections %}
+      <div class="guide-section">
+        <h3 class="section-title">### {{ section.number }}. {{ section.title }}</h3>
+        {% if section.lead %}
+        <p class="section-lead">{{ section.lead }}</p>
+        {% endif %}
+
+        <div class="item-list">
+          {% for item in section['items'] %}
+          <div class="guide-item">
+            <span class="item-bullet">-</span>
+            <span class="item-icon">{{ item.icon }}</span>
+            <span class="item-name">**{{ item.name }}**</span>{% if item.desc %}: <span class="item-desc">{{ item.desc }}</span>{% endif %}
+            {% if item.link_text %}
+            <div class="guide-link-block">
+              <span class="guide-link-anchor">{{ item.link_text }}</span>
+              <a class="guide-link-url" href="{{ item.link_url }}">({{ item.link_url }})</a>
+            </div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      {% if not loop.last %}
+      <hr class="guide-divider">
+      {% endif %}
+      {% endfor %}
+
+    </div>
+
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,177 @@
+{
+  "day_title": "【Day 2】日本の美意識に触れる裏道散策＆本格和食ナイト",
+  "polaroid_image_url": "images/polaroid_photo.png",
+  "polaroid_label": "DAY 2",
+  "timeline_items": [
+    {
+      "time_period": "午前",
+      "time_range": "（10:30〜）",
+      "spot_category": "スポット6:（食事）",
+      "spot_name": "八十八 渋谷（奥渋谷・神山町）"
+    },
+    {
+      "time_period": "午前",
+      "time_range": "（11:15〜）",
+      "spot_category": "スポット7:（観光）",
+      "spot_name": "宮益御嶽神社（渋谷・宮益坂）"
+    },
+    {
+      "time_period": "ランチ",
+      "time_range": "（12:30〜）",
+      "spot_category": "スポット8:（食事）",
+      "spot_name": "d47食堂（渋谷ヒカリエ 8F）"
+    },
+    {
+      "time_period": "午後",
+      "time_range": "（14:00〜）",
+      "spot_category": "スポット9:（観光）",
+      "spot_name": "MEGAドン・キホーテ 渋谷本店"
+    },
+    {
+      "time_period": "夕方",
+      "time_range": "（16:30〜）",
+      "spot_category": "スポット10:（観光）",
+      "spot_name": "渋谷ストリーム ＆ 渋谷川リバーサイド"
+    },
+    {
+      "time_period": "ディナー",
+      "time_range": "（18:00〜）",
+      "spot_category": "スポット11:（食事）",
+      "spot_name": "なかめのてっぺん 渋谷ストリーム店"
+    }
+  ],
+  "spot_detail": {
+    "spot_number": "スポット1",
+    "spot_name": "渋谷スクランブル交差点＆SHIBUYA SKY",
+    "spot_facility": "渋谷スクランブルスクエア",
+    "spot_image_url": "images/spot_main_photo.png",
+    "genre_features": "世界随一のアイコニックな交差点＆地上約230mの屋上パノラマ展望施設",
+    "duration": "90分",
+    "google_maps": [
+      {
+        "label": "マップ(google map): 渋谷スクランブル交差点",
+        "url": "https://maps.google.com/?q=Shibuya+Scramble+Crossing"
+      },
+      {
+        "label": "マップ(google map): SHIBUYA SKY",
+        "url": "https://maps.google.com/?q=SHIBUYA+SKY"
+      }
+    ],
+    "store_url_label": "紹介ページ",
+    "store_url": "https://www.shibuya-scramble-square.com/sky/",
+    "reservation_badge_image": "images/reservation_stamp.png",
+    "local_story": "日本旅行の始まりを象徴するスクランブル交差点を、地上230mのルーフトップ展望空間「SHIBUYA SKY」から360度見下ろす圧倒的な体験が待っています。足元に広がる東京の摩天楼や富士山、そして眼下を行き交う無数の人々はまさに圧巻です。中学生のお子様にとっても忘れられない記念写真が撮れる絶好のスポットです。",
+    "tips": "屋上は強風対策のため手荷物（帽子・マフラー・リュック等）の持ち込みが禁止されており、専用ロッカーに預ける必要があります。チケットは日時指定の事前オンライン予約が必須です。"
+  },
+  "guide_title": "渋谷快適ガイド",
+  "guide_sections": [
+    {
+      "number": "1",
+      "title": "荷物・コインロッカー（Coin Lockers）",
+      "lead": "渋谷駅周辺は常に混雑しています。改札内より商業施設の大型ロッカーが穴場です。",
+      "items": [
+        {
+          "icon": "📍",
+          "name": "渋谷ちかみちロッカー（地下）",
+          "desc": "地下通路直結で雨の日も安心＆空き多数",
+          "link_text": "👉 [Googleマップで位置を確認]",
+          "link_url": "https://www.google.com/maps/search/?api=1&query=Shibuya+Chikamichi+Locker"
+        },
+        {
+          "icon": "📍",
+          "name": "SHIBUYA 109 / 渋谷ヒカリエ",
+          "desc": "スーツケースが入る特大ロッカー完備",
+          "link_text": "👉 [Googleマップで位置を確認]",
+          "link_url": "https://www.google.com/maps/search/?api=1&query=Shibuya+Hikarie"
+        },
+        {
+          "icon": "💡",
+          "name": "裏ワザ",
+          "desc": "ロッカーが満杯の時は、手荷物預かりアプリ「ecbo cloak（エクボクローク）」加盟カフェの利用が便利です。"
+        }
+      ]
+    },
+    {
+      "number": "2",
+      "title": "交通系ICカード・移動（Suica / PASMO）",
+      "lead": null,
+      "items": [
+        {
+          "icon": "💳",
+          "name": "タッチ決済＆モバイル利用",
+          "desc": "Apple PayやGoogle Payに「Welcome Suica」または「PASMO」を追加しておくと、券売機に並ばずスマホタッチだけで電車・バス・自販機・コンビニ決済がすべて完結します。"
+        },
+        {
+          "icon": "⚠️",
+          "name": "注意点",
+          "desc": "一部の老舗個人店やレトロ喫茶は「現金のみ（Cash Only）」の場合があります。千円札と小銭を少し持っておくと安心です。"
+        }
+      ]
+    },
+    {
+      "number": "3",
+      "title": "公衆トイレ・休憩スポット（Restrooms）",
+      "lead": "日本の街中には無料の公衆トイレが少ないですが、渋谷は「THE TOKYO TOILET（有名建築家デザインのデザイナーズトイレ）」が点在しています。",
+      "items": [
+        {
+          "icon": "📍",
+          "name": "鍋島松濤公園トイレ（森のような木製トイレ）",
+          "desc": null,
+          "link_text": "👉 [Googleマップで位置を確認]",
+          "link_url": "https://www.google.com/maps/search/?api=1&query=Nabeshima+Shoto+Park+Toilet"
+        },
+        {
+          "icon": "📍",
+          "name": "宮下公園（MIYASHITA PARK 3階・屋上）",
+          "desc": "清潔でベンチも多く、休憩に最適",
+          "link_text": "👉 [Googleマップで位置を確認]",
+          "link_url": "https://www.google.com/maps/search/?api=1&query=MIYASHITA+PARK"
+        }
+      ]
+    },
+    {
+      "number": "4",
+      "title": "街歩きマナー＆ルール（Local Etiquette）",
+      "lead": null,
+      "items": [
+        {
+          "icon": "🚭",
+          "name": "路上喫煙は禁止",
+          "desc": "渋谷区は路上喫煙・歩行喫煙に罰則があります。必ず指定の喫煙所（Smoking Area）を利用してください。"
+        },
+        {
+          "icon": "🗑️",
+          "name": "ゴミ箱がない問題",
+          "desc": "街中にゴミ箱はほぼありません。自販機横のボックスは「缶・ペットボトル専用」です。ゴミ袋を1枚持ち歩くのがローカル流です。"
+        }
+      ]
+    },
+    {
+      "number": "5",
+      "title": "緊急連絡先＆ヘルプ（Emergency Contacts）",
+      "lead": "困ったときは迷わず以下の窓口をご利用ください。",
+      "items": [
+        {
+          "icon": "🚨",
+          "name": "警察（事件・盗難・遺失物）",
+          "desc": "110（ハチ公前交番が一番近いです）"
+        },
+        {
+          "icon": "🚑",
+          "name": "救急・消防（ケガ・急病）",
+          "desc": "119"
+        },
+        {
+          "icon": "🏥",
+          "name": "外国人向け医療案内（東京都ひまわり）",
+          "desc": "03-5285-8181（英語対応あり）"
+        },
+        {
+          "icon": "ℹ️",
+          "name": "渋谷駅観光案内所（WANDER COMPASS SHIBUYA）",
+          "desc": "地下1階・渋谷ちかみち内（多言語スタッフ常駐）"
+        }
+      ]
+    }
+  ]
+}

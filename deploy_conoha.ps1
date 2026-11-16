@@ -1,4 +1,4 @@
-﻿$Key = "$HOME\.ssh\conoha_wing.pem"
+$Key = "$HOME\.ssh\conoha_wing.pem"
 if (-not (Test-Path $Key)) {
     $Key = "C:\Users\yusuke_tsuchiya\Downloads\key-2026-11-09-16-10.pem"
 }

@@ -33,3 +33,4 @@ def analyze_reddit_travel_trends(region="shibuya", period="3m"):
 
 if __name__ == "__main__":
     analyze_reddit_travel_trends("shibuya", "3m")
+
