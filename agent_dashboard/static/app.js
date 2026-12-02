@@ -1,0 +1,490 @@
+(() => {
+  "use strict";
+
+  const state = {
+    overview: null,
+    statusFilter: "ALL",
+    locationFilter: "ALL",
+    searchQuery: "",
+    reviewFilter: "ALL",
+  };
+
+  // ---------- Utilities ----------
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+  }
+
+  function safeUrl(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return "";
+    if (/^(https?:\/\/|\/)/i.test(trimmed)) return trimmed;
+    return "";
+  }
+
+  function statusBadgeClass(status) {
+    switch (status) {
+      case "稼働中":
+      case "承認":
+      case "success":
+        return "badge badge-active";
+      case "エラー":
+      case "差し戻し":
+      case "error":
+        return "badge badge-error";
+      case "保留":
+        return "badge badge-hold";
+      case "構想中":
+      case "未確認":
+      case "running":
+        return "badge badge-planned";
+      default:
+        return "badge badge-stopped";
+    }
+  }
+
+  let toastTimer = null;
+  function showToast(message) {
+    const el = document.getElementById("toast");
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 2800);
+  }
+
+  async function apiFetch(path, options = {}) {
+    const res = await fetch(path, {
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
+    });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const body = await res.json();
+        if (body.detail) detail = body.detail;
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    return res.json();
+  }
+
+  // ---------- Renderers ----------
+  function renderHeaderAndKpi(data) {
+    const pill = document.getElementById("vpsStatusPill");
+    if (data.vps_live_detected) {
+      pill.textContent = "ConoHa VPS ライブ監視中";
+      pill.className = "pill pill-live";
+    } else {
+      pill.textContent = "台帳＋DBモード";
+      pill.className = "pill pill-muted";
+    }
+    document.getElementById("lastSyncedAt").textContent = data.generated_at || "—";
+
+    const c = data.counts || {};
+    document.getElementById("kpiActive").textContent = c.active ?? 0;
+    document.getElementById("kpiStopped").textContent = c.stopped ?? 0;
+    document.getElementById("kpiError").textContent = c.error ?? 0;
+    document.getElementById("kpiPendingOutputs").textContent = c.pending_reviews ?? 0;
+    document.getElementById("plannedCount").textContent = c.planned ?? 0;
+  }
+
+  function renderAgentsTable() {
+    const tbody = document.getElementById("agentsTableBody");
+    const agents = (state.overview && state.overview.agents) || [];
+    const q = state.searchQuery.trim().toLowerCase();
+
+    const filtered = agents.filter((ag) => {
+      if (state.statusFilter !== "ALL" && ag.status !== state.statusFilter) return false;
+      if (state.locationFilter !== "ALL" && ag.location_group !== state.locationFilter) return false;
+      if (q) {
+        const hay = `${ag.name} ${ag.domain} ${ag.location} ${ag.output} ${ag.id}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">該当するエージェントがありません。</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((ag) => {
+        const liveNote = ag.vps_live_detail
+          ? `<span class="cell-sub">${escapeHtml(ag.vps_live_detail)}</span>`
+          : "";
+        const lastMsg = ag.last_message
+          ? `<span class="cell-sub">${escapeHtml(ag.last_message)}</span>`
+          : "";
+        return `
+          <tr>
+            <th scope="row">
+              <span class="agent-name">${escapeHtml(ag.name)}</span>
+              <span class="agent-domain">${escapeHtml(ag.domain)}</span>
+            </th>
+            <td>
+              <span class="${statusBadgeClass(ag.status)}">${escapeHtml(ag.status)}</span>
+              ${liveNote}
+            </td>
+            <td>
+              <span>${escapeHtml(ag.location_group)}</span>
+              <span class="cell-sub">${escapeHtml(ag.location)}</span>
+            </td>
+            <td>
+              <span class="cell-mono">${escapeHtml(ag.last_run_at || "—")}</span>
+              ${lastMsg}
+            </td>
+            <td>
+              <span>${escapeHtml(ag.next_run_at || "—")}</span>
+              <span class="cell-sub">${escapeHtml(ag.schedule)}</span>
+            </td>
+            <td>
+              <span>${escapeHtml(ag.output)}</span>
+              <div class="row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-agent="${escapeHtml(ag.id)}">状態/予定編集</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-quick-log="${escapeHtml(ag.id)}">ログ記録</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  function renderOutputsBoard() {
+    const grid = document.getElementById("outputsGrid");
+    const outputs = (state.overview && state.overview.outputs) || [];
+
+    const filtered = outputs.filter((o) => {
+      if (state.reviewFilter !== "ALL" && o.review_status !== state.reviewFilter) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      grid.innerHTML = '<p class="empty-state">表示できるアウトプットがありません。</p>';
+      return;
+    }
+
+    grid.innerHTML = filtered
+      .map((o) => {
+        const href = safeUrl(o.link_url);
+        const linkHtml = href
+          ? `<a class="output-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">↗ ${escapeHtml(href)}</a>`
+          : "";
+        const statuses = ["承認", "保留", "差し戻し", "未確認"];
+        const buttonsHtml = statuses
+          .map(
+            (st) => `
+            <button type="button"
+              class="rev-btn ${o.review_status === st ? "is-selected" : ""}"
+              data-review-id="${o.id}"
+              data-val="${st}">
+              ${st}
+            </button>`
+          )
+          .join("");
+        const reviewedNote = o.reviewed_at
+          ? `<span class="reviewed-at">最終判断: ${escapeHtml(o.reviewed_at)}</span>`
+          : `<span class="reviewed-at">未レビュー</span>`;
+
+        return `
+          <article class="output-card" data-output-id="${o.id}" data-review="${escapeHtml(o.review_status)}">
+            <div class="output-meta">
+              <span>${escapeHtml(o.agent_name || o.agent_id)}</span>
+              <time>${escapeHtml(o.created_at)}</time>
+            </div>
+            <h3 class="output-title">${escapeHtml(o.title)}</h3>
+            <p class="output-summary">${escapeHtml(o.summary || "（要約なし）")}</p>
+            ${linkHtml}
+            <div class="review-box">
+              <div class="review-buttons" role="group" aria-label="マスター判断">
+                ${buttonsHtml}
+              </div>
+              <div class="memo-row">
+                <textarea class="memo-input" rows="2" data-memo-for="${o.id}" placeholder="マスターの承認・保留・差し戻しメモを入力...">${escapeHtml(o.master_memo || "")}</textarea>
+                <button type="button" class="btn btn-primary btn-sm" data-save-review="${o.id}">保存</button>
+              </div>
+              ${reviewedNote}
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function renderRunLogs() {
+    const list = document.getElementById("runLogsList");
+    const logs = (state.overview && state.overview.run_logs) || [];
+
+    if (logs.length === 0) {
+      list.innerHTML = '<li class="empty-state">実行ログはまだありません。</li>';
+      return;
+    }
+
+    const labelMap = { success: "成功", error: "エラー", running: "実行中" };
+    list.innerHTML = logs
+      .map(
+        (log) => `
+        <li class="log-item">
+          <span class="${statusBadgeClass(log.status)}">${escapeHtml(labelMap[log.status] || log.status)}</span>
+          <div>
+            <div class="log-agent">${escapeHtml(log.agent_name || log.agent_id)}</div>
+            <div class="log-summary">${escapeHtml(log.summary || "—")}</div>
+          </div>
+          <time class="log-time">${escapeHtml(log.finished_at || log.started_at)}</time>
+        </li>
+      `
+      )
+      .join("");
+  }
+
+  function populateAgentSelects() {
+    const agents = (state.overview && state.overview.agents) || [];
+    const optionsHtml = agents
+      .map((ag) => `<option value="${escapeHtml(ag.id)}">${escapeHtml(ag.name)}</option>`)
+      .join("");
+    document.getElementById("outAgentId").innerHTML = optionsHtml;
+    document.getElementById("runAgentId").innerHTML = optionsHtml;
+  }
+
+  async function loadOverview(isRefresh = false) {
+    try {
+      const data = await apiFetch(isRefresh ? "./api/refresh" : "./api/overview", {
+        method: isRefresh ? "POST" : "GET",
+      });
+      state.overview = data;
+      renderHeaderAndKpi(data);
+      renderAgentsTable();
+      renderOutputsBoard();
+      renderRunLogs();
+      populateAgentSelects();
+      if (isRefresh) showToast("台帳とVPS状態を最新化しました");
+    } catch (err) {
+      showToast(`読込エラー: ${err.message}`);
+    }
+  }
+
+  // ---------- Dialog Helpers (Modern Web Guidance compliant) ----------
+  function setupDialogFallbacks() {
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const outside = (e, dialog) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+        let pressedOutside = false;
+        dialog.addEventListener("pointerdown", (e) => {
+          pressedOutside = outside(e, dialog);
+        });
+        dialog.addEventListener("pointerup", (e) => {
+          if (pressedOutside && outside(e, dialog)) dialog.close();
+        });
+      }
+    }
+
+    for (const dialog of document.querySelectorAll("dialog")) {
+      dialog.addEventListener("close", () => {
+        dialog.returnValue = "";
+      });
+    }
+
+    document.addEventListener("click", (e) => {
+      const closeBtn = e.target.closest("[data-close-dialog]");
+      if (closeBtn) {
+        const dlg = document.getElementById(closeBtn.dataset.closeDialog);
+        if (dlg && dlg.open) dlg.close();
+      }
+    });
+  }
+
+  function openAgentEditModal(agentId) {
+    const ag = (state.overview?.agents || []).find((a) => a.id === agentId);
+    if (!ag) return;
+    document.getElementById("editAgentId").value = ag.id;
+    document.getElementById("editAgentNameDisplay").textContent = ag.name;
+    document.getElementById("editStatusOverride").value = ag.has_override ? ag.status : "";
+    document.getElementById("editLastRunAt").value = ag.last_run_at === "—" ? "" : ag.last_run_at;
+    document.getElementById("editNextRunAt").value = ag.next_run_at === "—" ? "" : ag.next_run_at;
+    document.getElementById("editLastMessage").value = ag.last_message || "";
+    document.getElementById("agentEditModal").showModal();
+  }
+
+  // ---------- Event Wiring ----------
+  function bindEvents() {
+    document.getElementById("btnRefresh").addEventListener("click", () => loadOverview(true));
+
+    document.getElementById("btnOpenOutputModal").addEventListener("click", () => {
+      document.getElementById("outputForm").reset();
+      document.getElementById("outputModal").showModal();
+    });
+
+    document.getElementById("btnOpenRunModal").addEventListener("click", () => {
+      document.getElementById("runForm").reset();
+      document.getElementById("runModal").showModal();
+    });
+
+    document.getElementById("agentSearch").addEventListener("input", (e) => {
+      state.searchQuery = e.target.value;
+      renderAgentsTable();
+    });
+
+    document.getElementById("statusFilter").addEventListener("change", (e) => {
+      state.statusFilter = e.target.value;
+      renderAgentsTable();
+    });
+
+    document.getElementById("locationFilter").addEventListener("change", (e) => {
+      state.locationFilter = e.target.value;
+      renderAgentsTable();
+    });
+
+    // KPI click interactions
+    document.querySelectorAll(".kpi-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        if (card.dataset.statusFilter) {
+          const next = state.statusFilter === card.dataset.statusFilter ? "ALL" : card.dataset.statusFilter;
+          state.statusFilter = next;
+          document.getElementById("statusFilter").value = next;
+          renderAgentsTable();
+          document.getElementById("agentsSection").scrollIntoView({ behavior: "smooth" });
+        } else if (card.dataset.scrollTarget) {
+          const target = document.querySelector(card.dataset.scrollTarget);
+          if (target) target.scrollIntoView({ behavior: "smooth" });
+        }
+      });
+    });
+
+    // Table row actions
+    document.getElementById("agentsTableBody").addEventListener("click", (e) => {
+      const editBtn = e.target.closest("[data-edit-agent]");
+      if (editBtn) {
+        openAgentEditModal(editBtn.dataset.editAgent);
+        return;
+      }
+      const logBtn = e.target.closest("[data-quick-log]");
+      if (logBtn) {
+        document.getElementById("runForm").reset();
+        document.getElementById("runAgentId").value = logBtn.dataset.quickLog;
+        document.getElementById("runModal").showModal();
+      }
+    });
+
+    // Review filter chips
+    document.querySelectorAll("[data-review-filter]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("[data-review-filter]").forEach((c) => c.classList.remove("is-active"));
+        chip.classList.add("is-active");
+        state.reviewFilter = chip.dataset.reviewFilter;
+        renderOutputsBoard();
+      });
+    });
+
+    // Output review button select & save
+    document.getElementById("outputsGrid").addEventListener("click", async (e) => {
+      const revBtn = e.target.closest("[data-review-id]");
+      if (revBtn) {
+        const card = revBtn.closest(".output-card");
+        card.querySelectorAll(".rev-btn").forEach((b) => b.classList.remove("is-selected"));
+        revBtn.classList.add("is-selected");
+        card.dataset.review = revBtn.dataset.val;
+        return;
+      }
+
+      const saveBtn = e.target.closest("[data-save-review]");
+      if (saveBtn) {
+        const outputId = Number(saveBtn.dataset.saveReview);
+        const card = saveBtn.closest(".output-card");
+        const selected = card.querySelector(".rev-btn.is-selected");
+        const reviewStatus = selected ? selected.dataset.val : "未確認";
+        const memo = card.querySelector(`[data-memo-for="${outputId}"]`).value;
+
+        saveBtn.disabled = true;
+        try {
+          await apiFetch(`./api/outputs/${outputId}/review`, {
+            method: "PATCH",
+            body: JSON.stringify({ review_status: reviewStatus, master_memo: memo }),
+          });
+          showToast(`「${reviewStatus}」とメモを保存しました`);
+          await loadOverview(false);
+        } catch (err) {
+          showToast(`保存エラー: ${err.message}`);
+        } finally {
+          saveBtn.disabled = false;
+        }
+      }
+    });
+
+    // Form submits
+    document.getElementById("outputForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch("./api/outputs", {
+          method: "POST",
+          body: JSON.stringify({
+            agent_id: document.getElementById("outAgentId").value,
+            title: document.getElementById("outTitle").value.trim(),
+            summary: document.getElementById("outSummary").value.trim(),
+            link_url: document.getElementById("outLinkUrl").value.trim(),
+          }),
+        });
+        document.getElementById("outputModal").close();
+        showToast("アウトプットを登録しました");
+        await loadOverview(false);
+      } catch (err) {
+        showToast(`登録エラー: ${err.message}`);
+      }
+    });
+
+    document.getElementById("runForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch("./api/runs", {
+          method: "POST",
+          body: JSON.stringify({
+            agent_id: document.getElementById("runAgentId").value,
+            status: document.getElementById("runStatus").value,
+            summary: document.getElementById("runSummary").value.trim(),
+            next_run_at: document.getElementById("runNextRun").value.trim(),
+          }),
+        });
+        document.getElementById("runModal").close();
+        showToast("実行ログを記録しました");
+        await loadOverview(false);
+      } catch (err) {
+        showToast(`記録エラー: ${err.message}`);
+      }
+    });
+
+    document.getElementById("agentEditForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const agentId = document.getElementById("editAgentId").value;
+      try {
+        await apiFetch(`./api/agents/${encodeURIComponent(agentId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            status_override: document.getElementById("editStatusOverride").value,
+            last_run_at: document.getElementById("editLastRunAt").value.trim(),
+            next_run_at: document.getElementById("editNextRunAt").value.trim(),
+            last_message: document.getElementById("editLastMessage").value.trim(),
+          }),
+        });
+        document.getElementById("agentEditModal").close();
+        showToast("エージェント情報を更新しました");
+        await loadOverview(false);
+      } catch (err) {
+        showToast(`更新エラー: ${err.message}`);
+      }
+    });
+  }
+
+  // ---------- Init ----------
+  setupDialogFallbacks();
+  bindEvents();
+  loadOverview(false);
+})();

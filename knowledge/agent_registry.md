@@ -11,7 +11,7 @@
 
 | 状態 | 件数 | 主な対象 |
 | :--- | :---: | :--- |
-| **稼働中** | 5 | DataSearchHub、fx_support_app、初心者マニュアル整合性監査、Antigravity開発・運用エージェント、カスタムツアーPDF自動生成 |
+| **稼働中** | 6 | DataSearchHub、fx_support_app、初心者マニュアル整合性監査、AIエージェント統制ダッシュボード、Antigravity開発・運用エージェント、カスタムツアーPDF自動生成 |
 | **停止中** | 4 | AI速報エージェント（`main.py` モック）、Reddit収集スクリプト（モック）、旧WING版DataSearchHub、旧Render検証環境 |
 | **構想中** | 5 | 小学校受験AIメンター、願書AI生成＆添削、父親模擬面接シミュレーター、声かけ変換＆併願シミュレーター、Reddit自動巡回バッチ本稼働 |
 
@@ -26,6 +26,7 @@
 | **DataSearchHub**<br>（お受験・学校情報検索アプリ） | 小学校受験・学校情報の検索、データベース参照・Webアプリ提供（FastAPI / Uvicorn） | **VPS**<br>（ConoHa VPS `160.251.210.49` / `/root/ojuken_project/Data_search_engine`、`Nginx` + `systemd: datasearchhub.service`） | 常時稼働（24時間365日・HTTPリクエスト応答） | Web UI / API<br>`http://160.251.210.49/` | **稼働中** | `AGENTS.md`, `knowledge/infrastructure_overview.md`, `knowledge/gemini_handover_infrastructure.md` |
 | **fx_support_app**<br>（FXサポートアプリ） | FXトレード支援・分析バックエンド処理 | **VPS**<br>（ConoHa VPS `160.251.210.49` / `/root/fx_support_app`） | 常時稼働 / 定期実行（※VPS上の `systemd` / `crontab` 詳細は要実機確認） | FXサポートアプリ出力・通知先（※詳細は `fx_support_app` リポジトリ管理） | **稼働中** | `AGENTS.md`, `scripts/audit_manual_integrity.py`, `knowledge/infrastructure_overview.md` |
 | **初心者マニュアル自動巡回・整合性監査エージェント**<br>（`audit_manual_integrity.py`） | `ai-starter-pack` 初心者マニュアル（`prep-*.php`, `step*.php`）の外部リンク・YouTube動画死活確認、および Render / Google AI Studio / GitHub 公式サイトとの Gemini AI 乖離監査 | **VPS**<br>（ConoHa VPS `160.251.210.49` の cron 実行基盤 / ソースは `ai-menter/scripts/audit_manual_integrity.py`） | 定期実行（VPS `cron` ※実行時刻はVPS側 `crontab -l` 確認要。手動実行時は `--test` / `--force-report` 対応） | 管理者宛て HTML/テキスト通知メール（ConoHa WING SMTP `mail1061.conoha.ne.jp:465` 経由 → `t1738315@gmail.com` ※ズレ検知時のみ自動通知） | **稼働中** | `scripts/audit_manual_integrity.py`, `knowledge/gemini_handover_infrastructure.md` |
+| **AIエージェント統制ダッシュボード**<br>（`agent_dashboard/app.py`） | 全エージェントの台帳（`agent_registry.md`）・VPSライブ稼働状況・実行ログ・最新アウトプットとマスターの「承認／保留／差し戻し」メモを一元可視化・管理 | **VPS**<br>（ConoHa VPS `160.251.210.49` / `/root/ai-menter/agent_dashboard`、`Nginx: /agents/` + `systemd: agent-dashboard.service`） | 常時稼働（24時間365日・画面アクセス／再スキャン／Webhook受信時更新） | Webダッシュボード<br>`http://160.251.210.49/agents/`（SQLite永続化） | **稼働中** | `agent_dashboard/app.py`, `agent_dashboard/deploy/install_on_vps.sh`, `knowledge/2026-12-02_agent_dashboard_design_and_deploy.md` |
 | **Antigravity 開発・運用エージェント**<br>（＋同期・デプロイスクリプト群） | コード改修、調査・ナレッジの `knowledge/` 永続化、GitHub 5リポジトリ自動同期、ConoHa WING 静的サイトデプロイ補助 | **ローカル**<br>（Windows PC 2台 / VS Code + Antigravity ※AI推論のみGoogleサーバー通信） | オンデマンド（指示実行時 / PC切替時は `sync_push.bat`・`sync_pull.bat`、公開時は `deploy_conoha.bat`） | ローカルファイル、GitHub 5リポジトリ、`http://2026091711175w334chu.conohawing.com/tours/` 等 | **稼働中** | `AGENTS.md`, `sync_push.ps1`, `sync_pull.ps1`, `deploy_conoha.ps1` |
 | **カスタムツアーPDF自動生成エージェント**<br>（`custom-tour-generator` + `generate_pdf.py`） | 顧客の6項目要望からA4印刷用構造化JSONを生成し、Jinja2 ＋ Playwright Chromium で高解像度ツアーガイドPDF（全スポット詳細＋快適ガイド）を生成 | **ローカル**<br>（Windows PC / `skills/custom-tour-generator/SKILL.md`, `pdf_template/generate_pdf.py`） | オンデマンド（スキル呼び出し / `generate_pdf.bat` または CLI 手動実行） | ローカルPDF（`pdf_template/output.pdf` 等）→ `deploy_conoha.bat` 経由で ConoHa WING（`.../tours/assets/pdf/`）へ公開 | **稼働中** | `skills/custom-tour-generator/SKILL.md`, `pdf_template/generate_pdf.py`, `knowledge/2026-11-16_custom_tour_generator_skill_implementation.md` |
 
@@ -124,6 +125,14 @@ agents:
     location: "VPS (ConoHa VPS cron / ソース: ai-menter/scripts/audit_manual_integrity.py)"
     schedule: "定期実行（VPS cron ※時刻要確認 / 手動実行可）"
     output: "管理者宛てメール通知 (ConoHa WING SMTP -> t1738315@gmail.com)"
+    status: "稼働中"
+
+  - id: "agent-control-dashboard"
+    name: "AIエージェント統制ダッシュボード (agent_dashboard)"
+    domain: "全エージェント台帳・VPS稼働状態・実行ログ・アウトプット承認メモの一元管理Web UI"
+    location: "VPS (ConoHa VPS 160.251.210.49:/root/ai-menter/agent_dashboard)"
+    schedule: "常時稼働（systemd: agent-dashboard.service + Nginx /agents/）"
+    output: "Webダッシュボード (http://160.251.210.49/agents/)"
     status: "稼働中"
 
   - id: "antigravity-dev-ops"

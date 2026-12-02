@@ -7,3 +7,6 @@ __pycache__/
 *.zip
 rea/
 node_modules/
+.venv/
+agent_dashboard/data/
+agent_dashboard/.env

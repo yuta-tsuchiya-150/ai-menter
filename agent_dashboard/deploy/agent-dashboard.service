@@ -1,0 +1,15 @@
+[Unit]
+Description=AI Agent Control Dashboard (FastAPI / Uvicorn)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/ai-menter/agent_dashboard
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/root/ai-menter/agent_dashboard/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8010 --proxy-headers
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

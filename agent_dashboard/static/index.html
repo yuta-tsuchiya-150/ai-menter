@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AIエージェント統制ダッシュボード | ConoHa VPS</title>
+  <link rel="stylesheet" href="./static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">AI</div>
+        <div>
+          <h1 class="brand-title">AIエージェント統制ダッシュボード</h1>
+          <p class="brand-sub">
+            <span id="vpsStatusPill" class="pill pill-muted">読込中...</span>
+            <span class="meta-sep">•</span>
+            <span>最終同期: <time id="lastSyncedAt">—</time></span>
+          </p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" id="btnRefresh" class="btn btn-secondary">
+          <span aria-hidden="true">↻</span> 台帳＆VPS再スキャン
+        </button>
+        <button type="button" id="btnOpenRunModal" class="btn btn-secondary">
+          ＋ 実行ログ記録
+        </button>
+        <button type="button" id="btnOpenOutputModal" class="btn btn-primary">
+          ＋ アウトプット登録
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI サマリー -->
+    <section class="kpi-grid" aria-label="稼働サマリー">
+      <button type="button" class="kpi-card kpi-active" data-status-filter="稼働中">
+        <span class="kpi-label">稼働中</span>
+        <strong class="kpi-value" id="kpiActive">0</strong>
+        <span class="kpi-hint">クリックで絞込</span>
+      </button>
+      <button type="button" class="kpi-card kpi-stopped" data-status-filter="停止">
+        <span class="kpi-label">停止</span>
+        <strong class="kpi-value" id="kpiStopped">0</strong>
+        <span class="kpi-hint">モック・休止含む</span>
+      </button>
+      <button type="button" class="kpi-card kpi-error" data-status-filter="エラー">
+        <span class="kpi-label">エラー</span>
+        <strong class="kpi-value" id="kpiError">0</strong>
+        <span class="kpi-hint">要即時確認</span>
+      </button>
+      <button type="button" class="kpi-card kpi-pending" data-scroll-target="#outputsSection">
+        <span class="kpi-label">未確認アウトプット</span>
+        <strong class="kpi-value" id="kpiPendingOutputs">0</strong>
+        <span class="kpi-hint">承認／保留／差し戻し待ち</span>
+      </button>
+    </section>
+
+    <!-- セクション1: エージェント一覧＆稼働ステータス -->
+    <section class="panel" id="agentsSection" aria-labelledby="agents-table-caption">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">エージェント一覧・稼働ステータス・スケジュール</h2>
+          <p class="panel-desc">
+            <code>knowledge/agent_registry.md</code> の台帳データと ConoHa VPS の実稼働・ログを統合表示します（構想中: <span id="plannedCount">0</span>件）。
+          </p>
+        </div>
+        <div class="filters">
+          <label class="sr-only" for="agentSearch">エージェント検索</label>
+          <input type="search" id="agentSearch" class="input-search" placeholder="名前・担当領域・出力先で検索...">
+          <label class="sr-only" for="statusFilter">ステータス絞込</label>
+          <select id="statusFilter" class="select-control">
+            <option value="ALL">すべての状態</option>
+            <option value="稼働中">稼働中のみ</option>
+            <option value="停止">停止のみ</option>
+            <option value="エラー">エラーのみ</option>
+            <option value="構想中">構想中のみ</option>
+          </select>
+          <label class="sr-only" for="locationFilter">稼働場所絞込</label>
+          <select id="locationFilter" class="select-control">
+            <option value="ALL">すべての場所</option>
+            <option value="VPS">VPS</option>
+            <option value="ローカル">ローカル</option>
+            <option value="ConoHa WING">ConoHa WING</option>
+            <option value="Render">Render</option>
+          </select>
+        </div>
+      </div>
+
+      <div tabindex="0" role="region" aria-labelledby="agents-table-caption" class="table-wrapper">
+        <table class="agents-table">
+          <caption id="agents-table-caption" class="sr-only">AIエージェント一覧と稼働ステータス、最終実行日時、次回予定</caption>
+          <thead>
+            <tr>
+              <th scope="col">エージェント名 / 担当領域</th>
+              <th scope="col">ステータス</th>
+              <th scope="col">稼働場所</th>
+              <th scope="col">最終実行日時</th>
+              <th scope="col">次回予定 / タイミング</th>
+              <th scope="col">出力先 / 操作</th>
+            </tr>
+          </thead>
+          <tbody id="agentsTableBody">
+            <tr>
+              <td colspan="6" class="empty-cell">データを読み込み中...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- セクション2: 最新アウトプット＆マスター承認ボード -->
+    <section class="panel" id="outputsSection" aria-labelledby="outputsHeading">
+      <div class="panel-header">
+        <div>
+          <h2 id="outputsHeading" class="panel-title">最新アウトプット一覧 ＆ マスター判断メモ</h2>
+          <p class="panel-desc">各エージェントが生成した成果物のリンク・要約を確認し、「承認／保留／差し戻し」とメモを即座に保存できます。</p>
+        </div>
+        <div class="review-filter-group" role="group" aria-label="レビュー状態フィルター">
+          <button type="button" class="chip is-active" data-review-filter="ALL">すべて</button>
+          <button type="button" class="chip" data-review-filter="未確認">未確認</button>
+          <button type="button" class="chip" data-review-filter="承認">承認</button>
+          <button type="button" class="chip" data-review-filter="保留">保留</button>
+          <button type="button" class="chip" data-review-filter="差し戻し">差し戻し</button>
+        </div>
+      </div>
+
+      <div id="outputsGrid" class="outputs-grid">
+        <p class="empty-state">アウトプットを読み込み中...</p>
+      </div>
+    </section>
+
+    <!-- セクション3: 実行ログ履歴 -->
+    <section class="panel" id="logsSection" aria-labelledby="logsHeading">
+      <div class="panel-header">
+        <div>
+          <h2 id="logsHeading" class="panel-title">直近の実行ログタイムライン</h2>
+          <p class="panel-desc">cron・Webhook（<code>POST ./api/runs</code>）・手動記録による直近の実行履歴です。</p>
+        </div>
+      </div>
+      <ul id="runLogsList" class="logs-list">
+        <li class="empty-state">実行ログを読み込み中...</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>AIエージェント統制ダッシュボード • Source: <code>knowledge/agent_registry.md</code> + SQLite + VPS Live Probe</span>
+  </footer>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- モーダル1: アウトプット登録 -->
+  <dialog id="outputModal" closedby="any" aria-labelledby="outputModalTitle">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="outputModalTitle" class="dialog-title">新規アウトプットを登録</h1>
+        <button type="button" class="icon-close" data-close-dialog="outputModal" aria-label="閉じる">✕</button>
+      </div>
+      <form id="outputForm" class="dialog-form">
+        <label class="field">
+          <span>担当エージェント</span>
+          <select id="outAgentId" required autofocus></select>
+        </label>
+        <label class="field">
+          <span>アウトプット名（タイトル）</span>
+          <input type="text" id="outTitle" required maxlength="200" placeholder="例: 渋谷2DayカスタムツアーPDF（最新版）">
+        </label>
+        <label class="field">
+          <span>要約・ハイライト</span>
+          <textarea id="outSummary" rows="3" maxlength="2000" placeholder="成果物のポイントや変更点を簡潔に記載"></textarea>
+        </label>
+        <label class="field">
+          <span>リンクURL（任意）</span>
+          <input type="url" id="outLinkUrl" maxlength="1000" placeholder="https://... または http://160.251.210.49/...">
+        </label>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-close-dialog="outputModal">キャンセル</button>
+          <button type="submit" class="btn btn-primary">登録する</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- モーダル2: 実行ログ記録 -->
+  <dialog id="runModal" closedby="any" aria-labelledby="runModalTitle">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="runModalTitle" class="dialog-title">実行ログを記録</h1>
+        <button type="button" class="icon-close" data-close-dialog="runModal" aria-label="閉じる">✕</button>
+      </div>
+      <form id="runForm" class="dialog-form">
+        <label class="field">
+          <span>対象エージェント</span>
+          <select id="runAgentId" required autofocus></select>
+        </label>
+        <label class="field">
+          <span>実行結果</span>
+          <select id="runStatus" required>
+            <option value="success">成功（稼働中）</option>
+            <option value="error">エラー（異常検知）</option>
+            <option value="running">実行中</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>実行サマリー / エラー内容</span>
+          <textarea id="runSummary" rows="3" maxlength="1000" required placeholder="例: 外部リンク28件・公式3サービス照合完了（ズレ0件）"></textarea>
+        </label>
+        <label class="field">
+          <span>次回予定（任意）</span>
+          <input type="text" id="runNextRun" maxlength="120" placeholder="例: 2026-12-03 07:00 (JST)">
+        </label>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-close-dialog="runModal">キャンセル</button>
+          <button type="submit" class="btn btn-primary">記録する</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- モーダル3: エージェント状態・スケジュール編集 -->
+  <dialog id="agentEditModal" closedby="any" aria-labelledby="agentEditModalTitle">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="agentEditModalTitle" class="dialog-title">エージェント状態・予定を更新</h1>
+        <button type="button" class="icon-close" data-close-dialog="agentEditModal" aria-label="閉じる">✕</button>
+      </div>
+      <form id="agentEditForm" class="dialog-form">
+        <input type="hidden" id="editAgentId">
+        <p id="editAgentNameDisplay" class="dialog-subtitle"></p>
+        <label class="field">
+          <span>稼働ステータス（手動上書き）</span>
+          <select id="editStatusOverride" autofocus>
+            <option value="">自動判定（台帳 / VPSライブ）</option>
+            <option value="稼働中">稼働中</option>
+            <option value="停止">停止</option>
+            <option value="エラー">エラー</option>
+            <option value="構想中">構想中</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>最終実行日時</span>
+          <input type="text" id="editLastRunAt" placeholder="例: 2026-12-02 07:00:00">
+        </label>
+        <label class="field">
+          <span>次回予定</span>
+          <input type="text" id="editNextRunAt" placeholder="例: 毎朝 07:00 (JST) / 常時稼働">
+        </label>
+        <label class="field">
+          <span>最新メッセージ / メモ</span>
+          <textarea id="editLastMessage" rows="2" placeholder="稼働メモやエラー詳細など"></textarea>
+        </label>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" data-close-dialog="agentEditModal">キャンセル</button>
+          <button type="submit" class="btn btn-primary">保存する</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="./static/app.js" defer></script>
+</body>
+</html>
