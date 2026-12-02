@@ -97,6 +97,17 @@ class DashboardStorage:
                     read_at TEXT DEFAULT '',
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS briefings (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    health_level TEXT NOT NULL DEFAULT '正常',
+                    title TEXT NOT NULL,
+                    executive_summary TEXT NOT NULL,
+                    priority_actions_json TEXT NOT NULL DEFAULT '[]',
+                    engine TEXT NOT NULL DEFAULT 'rule_based',
+                    stats_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -466,3 +477,35 @@ class DashboardStorage:
                 (ts,),
             )
             return cur.rowcount
+
+    # ---------- Supervisor Briefings ----------
+    def add_briefing(
+        self,
+        health_level: str,
+        title: str,
+        executive_summary: str,
+        priority_actions_json: str,
+        engine: str,
+        stats_json: str,
+    ) -> Dict[str, Any]:
+        ts = now_jst()
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO briefings (
+                    health_level, title, executive_summary,
+                    priority_actions_json, engine, stats_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (health_level, title, executive_summary, priority_actions_json, engine, stats_json, ts),
+            )
+            new_id = cur.lastrowid
+            row = conn.execute("SELECT * FROM briefings WHERE id = ?", (new_id,)).fetchone()
+            return dict(row)
+
+    def list_briefings(self, limit: int = 10) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM briefings ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+            return [dict(r) for r in rows]

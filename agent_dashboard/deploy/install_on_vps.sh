@@ -37,13 +37,20 @@ fi
 "${APP_DIR}/.venv/bin/pip" install --upgrade pip -q
 "${APP_DIR}/.venv/bin/pip" install -r "${APP_DIR}/requirements.txt" -q
 
-echo "[3/5] systemd サービスを登録・再起動中 (${SERVICE_NAME})..."
+echo "[3/5] systemd サービスおよび統括エージェントタイマーを登録・起動中..."
 tr -d '\015' < "${APP_DIR}/deploy/agent-dashboard.service" > "/etc/systemd/system/${SERVICE_NAME}"
+tr -d '\015' < "${APP_DIR}/deploy/agent-supervisor.service" > "/etc/systemd/system/agent-supervisor.service"
+tr -d '\015' < "${APP_DIR}/deploy/agent-supervisor.timer" > "/etc/systemd/system/agent-supervisor.timer"
 systemctl daemon-reload
 systemctl enable "${SERVICE_NAME}"
 systemctl restart "${SERVICE_NAME}"
+systemctl enable --now agent-supervisor.timer
 sleep 2
-systemctl is-active --quiet "${SERVICE_NAME}" && echo "  -> systemd 起動確認 OK"
+systemctl is-active --quiet "${SERVICE_NAME}" && echo "  -> agent-dashboard.service 起動確認 OK"
+systemctl is-active --quiet agent-supervisor.timer && echo "  -> agent-supervisor.timer (毎朝 07:30) 有効化 OK"
+
+echo "  -> 統括エージェント初回ブリーフィングを生成中..."
+"${APP_DIR}/.venv/bin/python" "${APP_DIR}/supervisor_agent.py" --no-email || echo "  [Warn] 初回ブリーフィング生成で警告（手動実行で再試行可）"
 
 echo "[4/5] Nginx (/agents/) リバースプロキシを設定中..."
 mkdir -p /etc/nginx/snippets /root/nginx-backups

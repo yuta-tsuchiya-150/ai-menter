@@ -78,6 +78,33 @@
       </button>
     </section>
 
+    <!-- セクション-1: AI統括エージェント（フェーズ1）最新ブリーフィング -->
+    <section class="panel panel-supervisor" id="briefingSection" aria-labelledby="briefingHeading">
+      <div class="panel-header">
+        <div>
+          <div class="briefing-title-row">
+            <h2 id="briefingHeading" class="panel-title">AI統括エージェント（フェーズ1）ブリーフィング</h2>
+            <span id="briefingHealthBadge" class="badge badge-stopped">未生成</span>
+          </div>
+          <p class="panel-desc">
+            毎朝 07:30 (JST) 自動実行 • 生成日時: <time id="briefingCreatedAt">—</time> • エンジン: <span id="briefingEngine">—</span>
+          </p>
+        </div>
+        <div class="mail-controls">
+          <button type="button" id="btnRunSupervisor" class="btn btn-primary btn-sm">
+            ▶ 今すぐ統括ブリーフィング生成
+          </button>
+          <button type="button" id="btnRunSupervisorEmail" class="btn btn-secondary btn-sm">
+            ✉ 生成してメール送信
+          </button>
+        </div>
+      </div>
+
+      <div id="briefingBody" class="briefing-body">
+        <p class="empty-state">ブリーフィングを読み込み中...</p>
+      </div>
+    </section>
+
     <!-- セクション0: 受信メールアラート (t1738315@gmail.com) -->
     <section class="panel panel-mail" id="mailSection" aria-labelledby="mailHeading">
       <div class="panel-header">

@@ -49,6 +49,9 @@ VPS_SERVICE_MAP: Dict[str, Dict[str, Any]] = {
     "agent-control-dashboard": {
         "systemd": ["agent-dashboard.service"],
     },
+    "supervisor-agent": {
+        "systemd": ["agent-supervisor.timer"],
+    },
 }
 
 
@@ -163,7 +166,11 @@ def _check_systemd_service(service_names: List[str]) -> Optional[Dict[str, Any]]
             "status": status,
             "active_state": active_state,
             "active_since": timestamp or "",
-            "next_run_at": "常時稼働（リクエスト応答）" if status == "稼働中" else "停止中",
+            "next_run_at": (
+                "毎朝 07:30 (JST / systemd timer)"
+                if svc.endswith(".timer") and status == "稼働中"
+                else "常時稼働（リクエスト応答）" if status == "稼働中" else "停止中"
+            ),
         }
     return None
 

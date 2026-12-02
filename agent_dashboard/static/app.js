@@ -113,6 +113,61 @@
     }
   }
 
+  function renderBriefing(data) {
+    const b = data.latest_briefing;
+    const badge = document.getElementById("briefingHealthBadge");
+    const createdEl = document.getElementById("briefingCreatedAt");
+    const engineEl = document.getElementById("briefingEngine");
+    const bodyEl = document.getElementById("briefingBody");
+
+    if (!b) {
+      badge.textContent = "未生成";
+      badge.className = "badge badge-stopped";
+      createdEl.textContent = "—";
+      engineEl.textContent = "—";
+      bodyEl.innerHTML =
+        '<p class="empty-state">まだブリーフィングがありません。「▶ 今すぐ統括ブリーフィング生成」を押すと、全エージェント・メール・承認待ちを横断要約します。</p>';
+      return;
+    }
+
+    const health = b.health_level || "正常";
+    badge.textContent = health;
+    if (health === "要即時対応") badge.className = "badge badge-error";
+    else if (health === "要注意") badge.className = "badge badge-hold";
+    else badge.className = "badge badge-active";
+
+    createdEl.textContent = b.created_at || "—";
+    engineEl.textContent = b.engine || "—";
+
+    const actions = Array.isArray(b.priority_actions) ? b.priority_actions : [];
+    const actionsHtml = actions.length
+      ? `<h3 class="briefing-actions-title">今日マスターが判断・確認すべきこと（優先度順）</h3>
+         <div class="briefing-actions-grid">
+           ${actions
+             .map((act) => {
+               const pr = act.priority || "中";
+               const prCls = pr === "高" ? "prio-high" : pr === "中" ? "prio-mid" : "prio-low";
+               return `
+                 <article class="action-card" data-priority="${escapeHtml(pr)}">
+                   <div class="action-card-head">
+                     <span class="prio-pill ${prCls}">優先度: ${escapeHtml(pr)}</span>
+                     <span>${escapeHtml(act.target || "")}</span>
+                   </div>
+                   <p class="action-reason">${escapeHtml(act.reason || "")}</p>
+                   <p class="action-rec">推奨: ${escapeHtml(act.recommended_action || "")}</p>
+                 </article>
+               `;
+             })
+             .join("")}
+         </div>`
+      : "";
+
+    bodyEl.innerHTML = `
+      <div class="briefing-summary-box">${escapeHtml(b.executive_summary || "")}</div>
+      ${actionsHtml}
+    `;
+  }
+
   function renderMailAlerts(data) {
     const mw = data.mail_watcher || {};
     const statusEl = document.getElementById("mailWatcherStatus");
@@ -349,6 +404,7 @@
       });
       state.overview = data;
       renderHeaderAndKpi(data);
+      renderBriefing(data);
       renderMailAlerts(data);
       renderAgentsTable();
       renderOutputsBoard();
@@ -408,6 +464,33 @@
   // ---------- Event Wiring ----------
   function bindEvents() {
     document.getElementById("btnRefresh").addEventListener("click", () => loadOverview(true));
+
+    // 統括エージェント（フェーズ1）手動実行ボタン
+    const runSupervisor = async (sendEmail, btn) => {
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "集計・要約中...";
+      try {
+        const res = await apiFetch("./api/supervisor/run", {
+          method: "POST",
+          body: JSON.stringify({ send_email: sendEmail, sync_mail_first: true }),
+        });
+        const note = sendEmail && res.email_note ? ` / ${res.email_note}` : "";
+        showToast(`統括ブリーフィングを生成しました（${res.engine}${note}）`);
+        await loadOverview(false);
+      } catch (err) {
+        showToast(`統括実行エラー: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    };
+    document.getElementById("btnRunSupervisor").addEventListener("click", (e) =>
+      runSupervisor(false, e.currentTarget)
+    );
+    document.getElementById("btnRunSupervisorEmail").addEventListener("click", (e) =>
+      runSupervisor(true, e.currentTarget)
+    );
 
     // メール通知関連イベント
     document.getElementById("btnJumpToMail").addEventListener("click", () => {

@@ -9,6 +9,7 @@ AIエージェント統制ダッシュボード FastAPI バックエンド (app.
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import uuid
@@ -26,6 +27,7 @@ from pydantic import BaseModel, Field
 from collectors import collect_vps_live_status, now_jst_iso, parse_agent_registry
 from mail_watcher import GmailMailWatcher, classify_category
 from storage import DashboardStorage
+from supervisor_agent import run_supervisor_briefing
 
 BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent
@@ -134,6 +136,11 @@ class MailIngestPayload(BaseModel):
 
 class MailReadPayload(BaseModel):
     is_read: bool = True
+
+
+class SupervisorRunPayload(BaseModel):
+    send_email: bool = False
+    sync_mail_first: bool = True
 
 
 # ---------- Helper ----------
@@ -250,6 +257,21 @@ def health():
     }
 
 
+def _hydrate_briefings(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    hydrated: List[Dict[str, Any]] = []
+    for r in rows:
+        try:
+            actions = json.loads(r.get("priority_actions_json") or "[]")
+        except Exception:
+            actions = []
+        try:
+            stats = json.loads(r.get("stats_json") or "{}")
+        except Exception:
+            stats = {}
+        hydrated.append({**r, "priority_actions": actions, "stats": stats})
+    return hydrated
+
+
 @app.get("/api/overview", dependencies=[Depends(verify_auth)])
 def get_overview():
     merged_data = _build_merged_agents()
@@ -257,6 +279,7 @@ def get_overview():
     run_logs = storage.list_run_logs(limit=40)
     mail_alerts = storage.list_mail_alerts(limit=50)
     unread_mails = storage.count_unread_mail_alerts()
+    briefings = _hydrate_briefings(storage.list_briefings(limit=5))
 
     pending_reviews = sum(1 for o in outputs if o["review_status"] == "未確認")
     return {
@@ -277,6 +300,8 @@ def get_overview():
         "run_logs": run_logs,
         "mail_alerts": mail_alerts,
         "mail_watcher": mail_watcher.get_status(),
+        "latest_briefing": briefings[0] if briefings else None,
+        "briefings": briefings,
     }
 
 
@@ -431,3 +456,17 @@ def promote_mail_to_output(alert_id: int):
     )
     storage.mark_mail_alert_read(alert_id, is_read=True)
     return {"ok": True, "output": output}
+
+
+# ---------- Supervisor Agent (Phase 1) ----------
+@app.post("/api/supervisor/run", dependencies=[Depends(verify_auth)])
+def trigger_supervisor(payload: Optional[SupervisorRunPayload] = None):
+    opts = payload or SupervisorRunPayload()
+    result = run_supervisor_briefing(
+        storage=storage,
+        mail_watcher=mail_watcher,
+        registry_path=REGISTRY_PATH,
+        send_email=opts.send_email,
+        sync_mail_first=opts.sync_mail_first,
+    )
+    return result

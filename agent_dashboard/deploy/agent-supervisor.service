@@ -1,0 +1,11 @@
+[Unit]
+Description=AI Supervisor Agent (Phase 1 Morning Briefing)
+After=network-online.target agent-dashboard.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/root/ai-menter/agent_dashboard
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/root/ai-menter/agent_dashboard/.venv/bin/python /root/ai-menter/agent_dashboard/supervisor_agent.py
