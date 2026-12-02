@@ -82,6 +82,21 @@ class DashboardStorage:
                     created_at TEXT NOT NULL,
                     reviewed_at TEXT DEFAULT ''
                 );
+
+                CREATE TABLE IF NOT EXISTS mail_alerts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    message_id TEXT UNIQUE NOT NULL,
+                    sender TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    snippet TEXT DEFAULT '',
+                    received_at TEXT NOT NULL,
+                    category TEXT DEFAULT 'エージェント・サイト関連',
+                    source TEXT DEFAULT 'gmail_imap',
+                    matched_keyword TEXT DEFAULT '',
+                    is_read INTEGER NOT NULL DEFAULT 0,
+                    read_at TEXT DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -388,3 +403,66 @@ class DashboardStorage:
         with self._conn() as conn:
             cur = conn.execute("DELETE FROM outputs WHERE id = ?", (output_id,))
             return cur.rowcount > 0
+
+    # ---------- Mail Alerts (t1738315@gmail.com) ----------
+    def list_mail_alerts(self, limit: int = 50) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM mail_alerts ORDER BY is_read ASC, received_at DESC, id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def count_unread_mail_alerts(self) -> int:
+        with self._conn() as conn:
+            row = conn.execute("SELECT COUNT(*) FROM mail_alerts WHERE is_read = 0").fetchone()
+            return int(row[0]) if row else 0
+
+    def upsert_mail_alert(
+        self,
+        message_id: str,
+        sender: str,
+        subject: str,
+        snippet: str = "",
+        received_at: Optional[str] = None,
+        category: str = "エージェント・サイト関連",
+        source: str = "gmail_imap",
+        matched_keyword: str = "",
+    ) -> bool:
+        """新規メールを登録。すでに存在する message_id なら無視して False を返す"""
+        ts = now_jst()
+        recv = received_at or ts
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO mail_alerts (
+                    message_id, sender, subject, snippet, received_at,
+                    category, source, matched_keyword, is_read, read_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?)
+                """,
+                (message_id, sender, subject, snippet, recv, category, source, matched_keyword, ts),
+            )
+            return cur.rowcount > 0
+
+    def mark_mail_alert_read(self, alert_id: int, is_read: bool = True) -> Optional[Dict[str, Any]]:
+        ts = now_jst() if is_read else ""
+        val = 1 if is_read else 0
+        with self._conn() as conn:
+            existing = conn.execute("SELECT id FROM mail_alerts WHERE id = ?", (alert_id,)).fetchone()
+            if not existing:
+                return None
+            conn.execute(
+                "UPDATE mail_alerts SET is_read = ?, read_at = ? WHERE id = ?",
+                (val, ts, alert_id),
+            )
+            row = conn.execute("SELECT * FROM mail_alerts WHERE id = ?", (alert_id,)).fetchone()
+            return dict(row)
+
+    def mark_all_mail_alerts_read(self) -> int:
+        ts = now_jst()
+        with self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE mail_alerts SET is_read = 1, read_at = ? WHERE is_read = 0",
+                (ts,),
+            )
+            return cur.rowcount

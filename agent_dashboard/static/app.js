@@ -7,7 +7,10 @@
     locationFilter: "ALL",
     searchQuery: "",
     reviewFilter: "ALL",
+    mailFilter: "unread",
   };
+
+  const BASE_TITLE = "AIエージェント統制ダッシュボード | ConoHa VPS";
 
   // ---------- Utilities ----------
   function escapeHtml(value) {
@@ -92,6 +95,92 @@
     document.getElementById("kpiError").textContent = c.error ?? 0;
     document.getElementById("kpiPendingOutputs").textContent = c.pending_reviews ?? 0;
     document.getElementById("plannedCount").textContent = c.planned ?? 0;
+
+    // メール未確認件数＆通知バナー＆タブタイトル反映
+    const unreadMails = c.unread_mails ?? 0;
+    document.getElementById("kpiUnreadMails").textContent = unreadMails;
+    const mailCard = document.getElementById("kpiMailCard");
+    mailCard.classList.toggle("has-unread", unreadMails > 0);
+    document.title = unreadMails > 0 ? `(${unreadMails}) ${BASE_TITLE}` : BASE_TITLE;
+
+    const banner = document.getElementById("mailAlertBanner");
+    if (unreadMails > 0) {
+      document.getElementById("mailBannerText").textContent =
+        `新着・未確認メールが ${unreadMails} 件あります`;
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  }
+
+  function renderMailAlerts(data) {
+    const mw = data.mail_watcher || {};
+    const statusEl = document.getElementById("mailWatcherStatus");
+    const setupNotice = document.getElementById("mailSetupNotice");
+    document.getElementById("mailLastSyncAt").textContent = mw.last_sync_at || "未実行";
+
+    if (!mw.configured) {
+      statusEl.textContent = "Gmail未連携（Webhook受信のみ稼働）";
+      statusEl.className = "mail-sync-status is-warn";
+      setupNotice.hidden = false;
+    } else if (mw.last_sync_status === "error") {
+      statusEl.textContent = `接続エラー: ${mw.last_sync_error || "詳細不明"}`;
+      statusEl.className = "mail-sync-status is-err";
+      setupNotice.hidden = true;
+    } else {
+      statusEl.textContent = `Gmail自動監視中（${Math.round((mw.poll_interval_sec || 180) / 60)}分間隔）`;
+      statusEl.className = "mail-sync-status is-ok";
+      setupNotice.hidden = true;
+    }
+
+    const listEl = document.getElementById("mailAlertsList");
+    const allMails = data.mail_alerts || [];
+    const filtered = allMails.filter((m) => {
+      if (state.mailFilter === "unread") return Number(m.is_read) === 0;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML =
+        state.mailFilter === "unread"
+          ? '<p class="empty-state">未確認のエージェント・サイト関連メールはありません。</p>'
+          : '<p class="empty-state">受信メール通知の履歴はまだありません。</p>';
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((m) => {
+        const isUnread = Number(m.is_read) === 0;
+        const toggleLabel = isUnread ? "確認済みにする" : "未確認に戻す";
+        const nextReadVal = isUnread ? "true" : "false";
+        return `
+          <article class="mail-card ${isUnread ? "is-unread" : ""}">
+            <div class="mail-card-top">
+              <div class="mail-badges">
+                ${isUnread ? '<span class="mail-new-tag">NEW</span>' : '<span class="badge badge-stopped">確認済み</span>'}
+                <span class="mail-cat-tag">${escapeHtml(m.category)}</span>
+                <span class="mail-sender">From: ${escapeHtml(m.sender)}</span>
+              </div>
+              <time class="cell-mono">${escapeHtml(m.received_at)}</time>
+            </div>
+            <h3 class="mail-subject">${escapeHtml(m.subject)}</h3>
+            <p class="mail-snippet">${escapeHtml(m.snippet || "（本文抜粋なし）")}</p>
+            <div class="mail-card-actions">
+              <button type="button" class="btn ${isUnread ? "btn-primary" : "btn-secondary"} btn-sm"
+                data-toggle-mail-read="${m.id}" data-next-read="${nextReadVal}">
+                ${toggleLabel}
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" data-promote-mail="${m.id}">
+                アウトプット承認へ転記
+              </button>
+              <a class="output-link" href="https://mail.google.com/mail/u/0/#inbox" target="_blank" rel="noopener noreferrer">
+                ↗ Gmailで開く
+              </a>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
   }
 
   function renderAgentsTable() {
@@ -260,6 +349,7 @@
       });
       state.overview = data;
       renderHeaderAndKpi(data);
+      renderMailAlerts(data);
       renderAgentsTable();
       renderOutputsBoard();
       renderRunLogs();
@@ -318,6 +408,87 @@
   // ---------- Event Wiring ----------
   function bindEvents() {
     document.getElementById("btnRefresh").addEventListener("click", () => loadOverview(true));
+
+    // メール通知関連イベント
+    document.getElementById("btnJumpToMail").addEventListener("click", () => {
+      document.getElementById("mailSection").scrollIntoView({ behavior: "smooth" });
+    });
+
+    const handleReadAllMails = async () => {
+      try {
+        const res = await apiFetch("./api/mail/read-all", { method: "POST" });
+        showToast(`${res.marked_count ?? 0}件のメールを確認済みにしました`);
+        await loadOverview(false);
+      } catch (err) {
+        showToast(`更新エラー: ${err.message}`);
+      }
+    };
+    document.getElementById("btnBannerReadAll").addEventListener("click", handleReadAllMails);
+    document.getElementById("btnReadAllMails").addEventListener("click", handleReadAllMails);
+
+    document.getElementById("btnSyncMail").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const res = await apiFetch("./api/mail/sync", { method: "POST" });
+        showToast(res.message || "メールを確認しました");
+        await loadOverview(false);
+      } catch (err) {
+        showToast(`メール同期エラー: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    const openGmailGuide = () => document.getElementById("gmailGuideModal").showModal();
+    document.getElementById("btnOpenGmailGuide").addEventListener("click", openGmailGuide);
+    document.getElementById("btnOpenGmailGuideInline").addEventListener("click", openGmailGuide);
+
+    document.querySelectorAll("[data-mail-filter]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("[data-mail-filter]").forEach((c) => c.classList.remove("is-active"));
+        chip.classList.add("is-active");
+        state.mailFilter = chip.dataset.mailFilter;
+        if (state.overview) renderMailAlerts(state.overview);
+      });
+    });
+
+    document.getElementById("mailAlertsList").addEventListener("click", async (e) => {
+      const readBtn = e.target.closest("[data-toggle-mail-read]");
+      if (readBtn) {
+        const alertId = Number(readBtn.dataset.toggleMailRead);
+        const nextRead = readBtn.dataset.nextRead === "true";
+        readBtn.disabled = true;
+        try {
+          await apiFetch(`./api/mail/${alertId}/read`, {
+            method: "PATCH",
+            body: JSON.stringify({ is_read: nextRead }),
+          });
+          showToast(nextRead ? "メールを確認済みにしました" : "未確認に戻しました");
+          await loadOverview(false);
+        } catch (err) {
+          showToast(`更新エラー: ${err.message}`);
+        } finally {
+          readBtn.disabled = false;
+        }
+        return;
+      }
+
+      const promoteBtn = e.target.closest("[data-promote-mail]");
+      if (promoteBtn) {
+        const alertId = Number(promoteBtn.dataset.promoteMail);
+        promoteBtn.disabled = true;
+        try {
+          await apiFetch(`./api/mail/${alertId}/to-output`, { method: "POST" });
+          showToast("アウトプット承認ボードへ転記しました");
+          await loadOverview(false);
+        } catch (err) {
+          showToast(`転記エラー: ${err.message}`);
+        } finally {
+          promoteBtn.disabled = false;
+        }
+      }
+    });
 
     document.getElementById("btnOpenOutputModal").addEventListener("click", () => {
       document.getElementById("outputForm").reset();
@@ -487,4 +658,14 @@
   setupDialogFallbacks();
   bindEvents();
   loadOverview(false);
+
+  // 60秒ごとにバックグラウンド自動更新（モーダル表示中・入力フォーカス中はスキップ）
+  setInterval(() => {
+    const anyDialogOpen = Boolean(document.querySelector("dialog[open]"));
+    const tag = (document.activeElement && document.activeElement.tagName || "").toUpperCase();
+    const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    if (!anyDialogOpen && !isTyping && !document.hidden) {
+      loadOverview(false);
+    }
+  }, 60000);
 })();

@@ -36,8 +36,26 @@
   </header>
 
   <main class="container">
+    <!-- 未確認メールアラートバナー（新着があるときだけ目立つ表示） -->
+    <div id="mailAlertBanner" class="mail-banner" role="alert" hidden>
+      <div class="mail-banner-left">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <strong id="mailBannerText">新着・未確認メールが届いています</strong>
+        <span class="mail-banner-addr">（t1738315@gmail.com）</span>
+      </div>
+      <div class="mail-banner-actions">
+        <button type="button" id="btnJumpToMail" class="btn btn-light btn-sm">メールを確認</button>
+        <button type="button" id="btnBannerReadAll" class="btn btn-outline-light btn-sm">すべて確認済み</button>
+      </div>
+    </div>
+
     <!-- KPI サマリー -->
     <section class="kpi-grid" aria-label="稼働サマリー">
+      <button type="button" class="kpi-card kpi-mail" id="kpiMailCard" data-scroll-target="#mailSection">
+        <span class="kpi-label">新着メール（未確認）</span>
+        <strong class="kpi-value" id="kpiUnreadMails">0</strong>
+        <span class="kpi-hint" id="kpiMailHint">t1738315@gmail.com</span>
+      </button>
       <button type="button" class="kpi-card kpi-active" data-status-filter="稼働中">
         <span class="kpi-label">稼働中</span>
         <strong class="kpi-value" id="kpiActive">0</strong>
@@ -58,6 +76,43 @@
         <strong class="kpi-value" id="kpiPendingOutputs">0</strong>
         <span class="kpi-hint">承認／保留／差し戻し待ち</span>
       </button>
+    </section>
+
+    <!-- セクション0: 受信メールアラート (t1738315@gmail.com) -->
+    <section class="panel panel-mail" id="mailSection" aria-labelledby="mailHeading">
+      <div class="panel-header">
+        <div>
+          <h2 id="mailHeading" class="panel-title">受信メール通知（エージェント・サイト関連）</h2>
+          <p class="panel-desc">
+            監視先: <code>t1738315@gmail.com</code>
+            <span class="meta-sep">•</span>
+            <span id="mailWatcherStatus" class="mail-sync-status">接続状態を確認中...</span>
+            <span class="meta-sep">•</span>
+            <span>最終チェック: <time id="mailLastSyncAt">—</time></span>
+          </p>
+        </div>
+        <div class="mail-controls">
+          <div class="review-filter-group" role="group" aria-label="メール表示フィルター">
+            <button type="button" class="chip is-active" data-mail-filter="unread">未確認のみ</button>
+            <button type="button" class="chip" data-mail-filter="all">すべて</button>
+          </div>
+          <button type="button" id="btnSyncMail" class="btn btn-primary btn-sm">↻ メール今すぐ確認</button>
+          <button type="button" id="btnReadAllMails" class="btn btn-secondary btn-sm">すべて確認済み</button>
+          <button type="button" id="btnOpenGmailGuide" class="btn btn-secondary btn-sm">Gmail連携ガイド</button>
+        </div>
+      </div>
+
+      <div id="mailSetupNotice" class="setup-notice" hidden>
+        <div>
+          <strong>Gmail 自動監視を有効にするには（あと1ステップ）</strong>
+          <p>ConoHa VPS の <code>/root/ai-menter/agent_dashboard/.env</code> に Google の16文字アプリパスワードを設定すると、<code>t1738315@gmail.com</code> の新着メールを3分ごとに自動検知します（未読状態は維持されます）。</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btnOpenGmailGuideInline">設定手順を見る</button>
+      </div>
+
+      <div id="mailAlertsList" class="mail-list">
+        <p class="empty-state">メール通知を読み込み中...</p>
+      </div>
     </section>
 
     <!-- セクション1: エージェント一覧＆稼働ステータス -->
@@ -260,6 +315,31 @@
           <button type="submit" class="btn btn-primary">保存する</button>
         </div>
       </form>
+    </div>
+  </dialog>
+
+  <!-- モーダル4: Gmail IMAP 連携手順 -->
+  <dialog id="gmailGuideModal" closedby="any" aria-labelledby="gmailGuideTitle">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="gmailGuideTitle" class="dialog-title">Gmail 監視（t1738315@gmail.com）セットアップ手順</h1>
+        <button type="button" class="icon-close" data-close-dialog="gmailGuideModal" aria-label="閉じる">✕</button>
+      </div>
+      <div class="guide-body">
+        <ol class="guide-steps">
+          <li>Google アカウント（<code>t1738315@gmail.com</code>）で「2段階認証」を有効にし、<a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">アプリパスワード作成ページ</a> で16文字のアプリパスワードを発行します（アプリ名例：<code>ConoHa Dashboard</code>）。</li>
+          <li>ConoHa VPS（SSH ポート <code>2222</code>）で <code>.env</code> を作成し、アプリパスワードを貼り付けます：
+            <pre class="code-block">cp /root/ai-menter/agent_dashboard/.env.example /root/ai-menter/agent_dashboard/.env
+nano /root/ai-menter/agent_dashboard/.env
+# GMAIL_APP_PASSWORD=発行した16文字 を入力して保存
+systemctl restart agent-dashboard.service</pre>
+          </li>
+          <li>この画面の <strong>「↻ メール今すぐ確認」</strong> を押すと、過去7日間のエージェント・サイト関連メールが即時取り込まれ、以降は3分ごとに自動チェックされます（Gmail側の未読マークはそのまま残ります）。</li>
+        </ol>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-primary" data-close-dialog="gmailGuideModal" autofocus>閉じる</button>
+        </div>
+      </div>
     </div>
   </dialog>
 

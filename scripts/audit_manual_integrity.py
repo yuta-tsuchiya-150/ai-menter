@@ -488,10 +488,32 @@ def send_notification_email(link_errors, semantic_diffs, is_test=False):
             server.sendmail(CONFIG["SMTP_USER"], [CONFIG["ADMIN_EMAIL"]], msg.as_string())
 
         print(f"[✔] メール送信成功 -> {CONFIG['ADMIN_EMAIL']}")
+        _notify_dashboard_mail(subject, plain_content)
         return True
     except Exception as e:
         print(f"[✖] メール送信失敗: {e}")
         return False
+
+
+def _notify_dashboard_mail(subject, plain_content):
+    """統制ダッシュボードへメール発報を即時連携（失敗しても本処理には影響しない）"""
+    dashboard_url = os.getenv("AGENT_DASHBOARD_MAIL_URL", "http://127.0.0.1:8010/api/mail/ingest")
+    try:
+        payload = {
+            "sender": f"{CONFIG['FROM_NAME']} <{CONFIG['SMTP_USER'] or 'system'}>",
+            "subject": subject,
+            "snippet": plain_content[:260].replace("\n", " "),
+            "category": "マニュアル監査",
+            "source": "audit_manual_integrity.py",
+        }
+        auth = None
+        d_user = os.getenv("DASHBOARD_USER", "").strip()
+        d_pass = os.getenv("DASHBOARD_PASSWORD", "").strip()
+        if d_user and d_pass:
+            auth = (d_user, d_pass)
+        requests.post(dashboard_url, json=payload, auth=auth, timeout=5)
+    except Exception:
+        pass
 
 
 # ==========================================

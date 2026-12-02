@@ -12,8 +12,14 @@
 `knowledge/agent_registry.md` の YAML 台帳と、ConoHa VPS 上の `systemd` / `crontab` / 実行ログ、および SQLite（`agent_dashboard/data/dashboard.db`）を統合し、ブラウザから AI エージェント全体を統制するための Web ダッシュボード。
 
 ### 画面に表示・操作できる情報
-1. **KPI サマリーカード**: 稼働中 / 停止 / エラー / 未確認アウトプット件数（クリックで一覧フィルター連動）
-2. **エージェント一覧・スケジュールテーブル**:
+1. **未確認メール通知バナー ＆ 受信メールパネル（`t1738315@gmail.com` 監視）**:
+   - Gmail IMAP（`imap.gmail.com:993` / `BODY.PEEK[]` + `readonly=True` で Gmail 側の未読状態を維持）により3分ごとに自動チェック
+   - 稼働中エージェント・運営サイト関連キーワードで自動抽出＆カテゴリ分類（`マニュアル監査` / `サイト・問い合わせ` / `お受験アプリ` / `FXアプリ` / `決済・Stripe` / `サーバー・インフラ` / `GitHub・開発`）
+   - 未確認メールがある間は **画面最上部に赤色パルスバナー** と **ブラウザタブの未読件数 `(N)`** を表示し、開いた瞬間に気付ける設計（60秒自動リフレッシュ対応）
+   - ワンクリックで「確認済みにする」「アウトプット承認ボードへ転記」「Gmailで開く」が可能
+   - `scripts/audit_manual_integrity.py` からのメール送信時 Webhook 即時通知（`POST /api/mail/ingest`）にも対応
+2. **KPI サマリーカード**: 新着メール（未確認）/ 稼働中 / 停止 / エラー / 未確認アウトプット件数（クリックで一覧フィルター連動）
+3. **エージェント一覧・スケジュールテーブル**:
    - エージェント名・担当領域・稼働ステータス（稼働中 / 停止 / エラー / 構想中）
    - 稼働場所（VPS / ローカル / ConoHa WING / Render）
    - **最終実行日時** および **次回予定**（VPS 上の `cron` 式を `croniter` で解釈し次回 JST 時刻を自動計算）
@@ -31,9 +37,10 @@
 ```text
 ai-menter/
 ├── agent_dashboard/
-│   ├── app.py                              # FastAPI アプリ本体（API + 静的UI + 任意Basic認証）
+│   ├── app.py                              # FastAPI アプリ本体（API + 静的UI + 任意Basic認証 + Gmail監視起動）
 │   ├── collectors.py                       # agent_registry.md YAMLパーサー + VPS systemd/cron/ログ収集
-│   ├── storage.py                          # SQLite ストレージ層（agent_runtime / run_logs / outputs）
+│   ├── mail_watcher.py                     # Gmail IMAP (t1738315@gmail.com) 自動監視・関連フィルタ・分類
+│   ├── storage.py                          # SQLite ストレージ層（agent_runtime / run_logs / outputs / mail_alerts）
 │   ├── requirements.txt                    # Python依存パッケージ
 │   ├── .env.example                        # Basic認証等の環境変数テンプレート
 │   ├── static/
@@ -77,6 +84,18 @@ cp /root/ai-menter/agent_dashboard/.env.example /root/ai-menter/agent_dashboard/
 nano /root/ai-menter/agent_dashboard/.env
 systemctl restart agent-dashboard.service
 ```
+
+### Gmail 新着メール監視（`t1738315@gmail.com`）の有効化手順
+1. Google アカウント（`t1738315@gmail.com`）で **2段階認証** を有効にし、[アプリパスワード](https://myaccount.google.com/apppasswords) で16文字のアプリパスワードを発行（例：アプリ名 `ConoHa Dashboard`）。
+2. ConoHa VPS 上の `/root/ai-menter/agent_dashboard/.env` に設定してサービスを再起動：
+```bash
+cp -n /root/ai-menter/agent_dashboard/.env.example /root/ai-menter/agent_dashboard/.env
+nano /root/ai-menter/agent_dashboard/.env
+# GMAIL_ADDRESS=t1738315@gmail.com
+# GMAIL_APP_PASSWORD=発行した16文字のアプリパスワード
+systemctl restart agent-dashboard.service
+```
+3. ダッシュボード上の **「↻ メール今すぐ確認」** を押すと過去7日分の関連メールが即時反映され、以降は3分ごとに自動監視される。
 
 ---
 

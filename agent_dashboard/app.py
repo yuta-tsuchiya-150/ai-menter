@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 import secrets
+import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -22,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from collectors import collect_vps_live_status, now_jst_iso, parse_agent_registry
+from mail_watcher import GmailMailWatcher, classify_category
 from storage import DashboardStorage
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -39,13 +42,25 @@ DASHBOARD_USER = os.getenv("DASHBOARD_USER", "").strip()
 DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "").strip()
 
 storage = DashboardStorage(DB_PATH)
+mail_watcher = GmailMailWatcher(storage)
 security = HTTPBasic(auto_error=False)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    mail_watcher.start_background_polling()
+    try:
+        yield
+    finally:
+        mail_watcher.stop_background_polling()
+
 
 app = FastAPI(
     title="AIエージェント統制ダッシュボード",
-    version="1.0.0",
+    version="1.1.0",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
+    lifespan=lifespan,
 )
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -105,6 +120,20 @@ class OutputCreatePayload(BaseModel):
 class OutputReviewPayload(BaseModel):
     review_status: str = Field(..., description="未確認 / 承認 / 保留 / 差し戻し")
     master_memo: str = Field(default="", max_length=2000)
+
+
+class MailIngestPayload(BaseModel):
+    message_id: Optional[str] = None
+    sender: str = Field(..., min_length=1, max_length=300)
+    subject: str = Field(..., min_length=1, max_length=400)
+    snippet: str = Field(default="", max_length=2000)
+    received_at: Optional[str] = None
+    category: Optional[str] = None
+    source: str = Field(default="agent_webhook", max_length=80)
+
+
+class MailReadPayload(BaseModel):
+    is_read: bool = True
 
 
 # ---------- Helper ----------
@@ -226,6 +255,8 @@ def get_overview():
     merged_data = _build_merged_agents()
     outputs = storage.list_outputs(limit=100)
     run_logs = storage.list_run_logs(limit=40)
+    mail_alerts = storage.list_mail_alerts(limit=50)
+    unread_mails = storage.count_unread_mail_alerts()
 
     pending_reviews = sum(1 for o in outputs if o["review_status"] == "未確認")
     return {
@@ -238,10 +269,14 @@ def get_overview():
             **merged_data["counts"],
             "outputs_total": len(outputs),
             "pending_reviews": pending_reviews,
+            "unread_mails": unread_mails,
+            "mails_total": len(mail_alerts),
         },
         "agents": merged_data["agents"],
         "outputs": outputs,
         "run_logs": run_logs,
+        "mail_alerts": mail_alerts,
+        "mail_watcher": mail_watcher.get_status(),
     }
 
 
@@ -332,3 +367,67 @@ def delete_output(output_id: int):
     if not ok:
         raise HTTPException(status_code=404, detail="Output not found")
     return {"ok": True}
+
+
+# ---------- Mail Alert Routes (t1738315@gmail.com) ----------
+@app.post("/api/mail/sync", dependencies=[Depends(verify_auth)])
+def sync_gmail_now():
+    result = mail_watcher.sync_now()
+    return {
+        **result,
+        "mail_watcher": mail_watcher.get_status(),
+        "unread_mails": storage.count_unread_mail_alerts(),
+    }
+
+
+@app.post("/api/mail/ingest", dependencies=[Depends(verify_auth)])
+def ingest_mail_alert(payload: MailIngestPayload):
+    msg_id = payload.message_id or f"webhook-{uuid.uuid4().hex}"
+    cat = payload.category or classify_category(payload.subject, payload.sender, payload.snippet)
+    inserted = storage.upsert_mail_alert(
+        message_id=msg_id,
+        sender=payload.sender,
+        subject=payload.subject,
+        snippet=payload.snippet,
+        received_at=payload.received_at,
+        category=cat,
+        source=payload.source,
+        matched_keyword="webhook",
+    )
+    return {
+        "ok": True,
+        "inserted": inserted,
+        "unread_mails": storage.count_unread_mail_alerts(),
+    }
+
+
+@app.patch("/api/mail/{alert_id}/read", dependencies=[Depends(verify_auth)])
+def mark_mail_read(alert_id: int, payload: MailReadPayload):
+    updated = storage.mark_mail_alert_read(alert_id, is_read=payload.is_read)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Mail alert not found")
+    return {"ok": True, "mail_alert": updated}
+
+
+@app.post("/api/mail/read-all", dependencies=[Depends(verify_auth)])
+def mark_all_mails_read():
+    count = storage.mark_all_mail_alerts_read()
+    return {"ok": True, "marked_count": count}
+
+
+@app.post("/api/mail/{alert_id}/to-output", dependencies=[Depends(verify_auth)])
+def promote_mail_to_output(alert_id: int):
+    alerts = storage.list_mail_alerts(limit=200)
+    target = next((m for m in alerts if m["id"] == alert_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Mail alert not found")
+    output = storage.add_output(
+        agent_id="gmail-mail-watcher",
+        agent_name=f"メール通知 ({target['category']})",
+        title=target["subject"],
+        summary=f"送信元: {target['sender']}\n受信日時: {target['received_at']}\n\n{target['snippet']}",
+        link_url="https://mail.google.com/mail/u/0/#inbox",
+        review_status="未確認",
+    )
+    storage.mark_mail_alert_read(alert_id, is_read=True)
+    return {"ok": True, "output": output}
