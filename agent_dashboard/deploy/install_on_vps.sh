@@ -46,7 +46,15 @@ sleep 2
 systemctl is-active --quiet "${SERVICE_NAME}" && echo "  -> systemd 起動確認 OK"
 
 echo "[4/5] Nginx (/agents/) リバースプロキシを設定中..."
-mkdir -p /etc/nginx/snippets
+mkdir -p /etc/nginx/snippets /root/nginx-backups
+# 過去の誤配置バックアップが sites-enabled 内にあれば退避
+for oldbak in /etc/nginx/sites-enabled/*.bak.*; do
+    if [ -f "${oldbak}" ]; then
+        mv "${oldbak}" /root/nginx-backups/
+        echo "  -> 旧バックアップを退避: ${oldbak}"
+    fi
+done
+
 tr -d '\015' < "${APP_DIR}/deploy/nginx_agents_location.conf" > "${NGINX_SNIPPET_DST}"
 
 # 既存の有効な Nginx サイト設定ファイルを探索して include を安全に追記
@@ -60,7 +68,7 @@ done
 
 if [ -n "${NGINX_TARGET}" ]; then
     if ! grep -q "agent-dashboard.conf" "${NGINX_TARGET}"; then
-        BACKUP="${NGINX_TARGET}.bak.$(date +%Y%m%d%H%M%S)"
+        BACKUP="/root/nginx-backups/$(basename "${NGINX_TARGET}").bak.$(date +%Y%m%d%H%M%S)"
         cp "${NGINX_TARGET}" "${BACKUP}"
         echo "  -> バックアップ作成: ${BACKUP}"
         python3 - "${NGINX_TARGET}" "${NGINX_SNIPPET_DST}" <<'PYEOF'
