@@ -20,7 +20,7 @@ echo "========================================================"
 echo "[1/5] リポジトリを取得・最新化中 (${REPO_DIR})..."
 if [ -d "${REPO_DIR}/.git" ]; then
     git -C "${REPO_DIR}" fetch origin
-    git -C "${REPO_DIR}" pull --ff-only origin main
+    git -C "${REPO_DIR}" reset --hard origin/main
 else
     git clone "${REPO_URL}" "${REPO_DIR}"
 fi
@@ -38,7 +38,7 @@ fi
 "${APP_DIR}/.venv/bin/pip" install -r "${APP_DIR}/requirements.txt" -q
 
 echo "[3/5] systemd サービスを登録・再起動中 (${SERVICE_NAME})..."
-tr -d '\r' < "${APP_DIR}/deploy/agent-dashboard.service" > "/etc/systemd/system/${SERVICE_NAME}"
+tr -d '\015' < "${APP_DIR}/deploy/agent-dashboard.service" > "/etc/systemd/system/${SERVICE_NAME}"
 systemctl daemon-reload
 systemctl enable "${SERVICE_NAME}"
 systemctl restart "${SERVICE_NAME}"
@@ -47,7 +47,7 @@ systemctl is-active --quiet "${SERVICE_NAME}" && echo "  -> systemd 起動確認
 
 echo "[4/5] Nginx (/agents/) リバースプロキシを設定中..."
 mkdir -p /etc/nginx/snippets
-tr -d '\r' < "${APP_DIR}/deploy/nginx_agents_location.conf" > "${NGINX_SNIPPET_DST}"
+tr -d '\015' < "${APP_DIR}/deploy/nginx_agents_location.conf" > "${NGINX_SNIPPET_DST}"
 
 # 既存の有効な Nginx サイト設定ファイルを探索して include を安全に追記
 NGINX_TARGET=""
