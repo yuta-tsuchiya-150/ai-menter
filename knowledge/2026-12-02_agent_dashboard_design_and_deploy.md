@@ -61,7 +61,17 @@ ai-menter/
 
 ## 3. ConoHa VPS デプロイ手順
 
-### 方法A：ローカルPCからワンクリック実行（推奨）
+### 方法A：GitHub Actions による完全自動デプロイ（推奨・メイン運用）
+`.github/workflows/deploy_vps.yml` により、`main` ブランチへ `agent_dashboard/`・`knowledge/agent_registry.md`・`scripts/` の変更をプッシュした数秒〜数十秒後に、自動で ConoHa VPS へデプロイ・サービス再起動・死活確認まで完結する。
+
+**初回のみ必要な事前設定（GitHub 側）**:
+1. `https://github.com/yuta-tsuchiya-150/ai-menter/settings/secrets/actions` を開く。
+2. **「New repository secret」** から以下を登録：
+   - Name: `VPS_PASSWORD` / Secret: ConoHa VPS（`root@160.251.210.49`）の root パスワード
+   - （※ 秘密鍵認証にする場合は `VPS_PASSWORD` の代わりに `VPS_SSH_KEY` を登録。`VPS_HOST` / `VPS_PORT` / `VPS_USER` も任意で上書き可能）
+3. GitHub の **Actions** タブ ＞ **Deploy AI Agent Dashboard to ConoHa VPS** ＞ **Run workflow** で初回動作確認を実施。以降は `git push` だけで自動反映される。
+
+### 方法B：ローカルPCからワンクリック実行（手動フォールバック）
 1. `ai-menter` リポジトリが GitHub（`main`）へ最新プッシュ済みであることを確認。
 2. ローカルの `deploy_vps_dashboard.bat` をダブルクリック（または PowerShell で `.\deploy_vps_dashboard.ps1` を実行）。
 3. SSH パスワード入力を求められたら ConoHa VPS（`root@160.251.210.49` / ポート `2222`）のパスワードを入力。

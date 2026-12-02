@@ -1,0 +1,68 @@
+name: Deploy AI Agent Dashboard to ConoHa VPS
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "agent_dashboard/**"
+      - "knowledge/agent_registry.md"
+      - "scripts/audit_manual_integrity.py"
+      - "scripts/report_agent_run.py"
+      - ".github/workflows/deploy_vps.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-conoha-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Deploy to ConoHa VPS via SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+
+          HOST="${VPS_HOST:-160.251.210.49}"
+          PORT="${VPS_PORT:-2222}"
+          USER="${VPS_USER:-root}"
+
+          if [ -z "${VPS_SSH_KEY}" ] && [ -z "${VPS_PASSWORD}" ]; then
+            echo "::error::GitHub Secrets に VPS_PASSWORD（または VPS_SSH_KEY）が未登録です。"
+            echo "Settings > Secrets and variables > Actions > New repository secret から登録してください。"
+            exit 1
+          fi
+
+          REMOTE_CMD='set -e
+          if [ -d /root/ai-menter/.git ]; then
+            git -C /root/ai-menter fetch origin
+            git -C /root/ai-menter reset --hard origin/main
+          else
+            git clone https://github.com/yuta-tsuchiya-150/ai-menter.git /root/ai-menter
+          fi
+          bash /root/ai-menter/agent_dashboard/deploy/install_on_vps.sh'
+
+          SSH_OPTS="-p ${PORT} -o StrictHostKeyChecking=no -o ConnectTimeout=15"
+
+          if [ -n "${VPS_SSH_KEY}" ]; then
+            echo "Deploying with SSH key..."
+            mkdir -p ~/.ssh
+            printf '%s\n' "${VPS_SSH_KEY}" > ~/.ssh/vps_deploy_key
+            chmod 600 ~/.ssh/vps_deploy_key
+            ssh ${SSH_OPTS} -i ~/.ssh/vps_deploy_key "${USER}@${HOST}" "${REMOTE_CMD}"
+          else
+            echo "Deploying with SSH password..."
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq sshpass >/dev/null
+            export SSHPASS="${VPS_PASSWORD}"
+            sshpass -e ssh ${SSH_OPTS} "${USER}@${HOST}" "${REMOTE_CMD}"
+          fi
