@@ -10,3 +10,7 @@ node_modules/
 .venv/
 agent_dashboard/data/
 agent_dashboard/.env
+tours-portal/custom-request/.env
+tours-portal/custom-request/data/*.jsonl
+tours-portal/custom-request/data/*.csv
+
