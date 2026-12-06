@@ -105,15 +105,15 @@ jobs:
 
           W_OPTS="-p ${W_PORT} -i \${TMPKEY} -o StrictHostKeyChecking=no -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 -o PubkeyAcceptedAlgorithms=+ssh-rsa -o HostKeyAlgorithms=+ssh-rsa"
 
-          echo "[1/3] Creating remote directories on ConoHa WING (${W_HOST}:${W_PORT})..."
-          if ! ERR_OUT=\$(ssh \${W_OPTS} "${W_USER}@${W_HOST}" "mkdir -p ${W_DIR}/custom-request/data" 2>&1); then
+          echo "[1/4] Creating remote directories on ConoHa WING (${W_HOST}:${W_PORT})..."
+          if ! ERR_OUT=\$(ssh -n \${W_OPTS} "${W_USER}@${W_HOST}" "mkdir -p ${W_DIR}/custom-request/data" 2>&1); then
             echo "\${ERR_OUT}"
             CLEAN_ERR=\$(printf '%s\n' "\${ERR_OUT}" | grep -v '^Warning:' | grep -v '^\*\*' | tr '\r\n' ' ' | cut -c1-240)
             echo "::error::ConoHa WING SSH failed from Japan VPS: \${CLEAN_ERR}"
             exit 1
           fi
 
-          echo "[2/3] Uploading tours-portal/ to ConoHa WING (preserving .env and request logs)..."
+          echo "[2/4] Uploading tours-portal/ to ConoHa WING (preserving .env and request logs)..."
           tar -C /root/ai-menter/tours-portal \
             --exclude='.env' \
             --exclude='custom-request/.env' \
@@ -122,8 +122,8 @@ jobs:
             --exclude='custom-request/data/*.log' \
             -czf - . | ssh \${W_OPTS} "${W_USER}@${W_HOST}" "tar -xzf - -C ${W_DIR}"
 
-          echo "[3/3] Setting permissions and running PHP syntax check..."
-          ssh \${W_OPTS} "${W_USER}@${W_HOST}" "
+          echo "[3/4] Setting permissions and running PHP syntax check..."
+          ssh -n \${W_OPTS} "${W_USER}@${W_HOST}" "
             set -e
             chmod -R 755 ${W_DIR}
             chmod 705 ${W_DIR}/custom-request/data
@@ -133,5 +133,8 @@ jobs:
             fi
           "
 
-          echo "✅ ConoHa WING deployment succeeded via Japan VPS relay!"
+          echo "[4/4] Verifying live HTTPS page reflects latest deployment..."
+          curl -fsS --max-time 15 "https://2026091711175w334chu.conohawing.com/tours/custom-request/?deploy_check=\$(date +%s)" | grep -q 'discount_code'
+
+          echo "✅ ConoHa WING deployment succeeded and live page verified!"
           EOF
