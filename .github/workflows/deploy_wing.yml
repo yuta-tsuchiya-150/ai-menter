@@ -134,7 +134,8 @@ jobs:
           "
 
           echo "[4/4] Verifying live HTTPS page reflects latest deployment..."
-          curl -fsS --max-time 15 "https://2026091711175w334chu.conohawing.com/tours/custom-request/?deploy_check=\$(date +%s)" | grep -q 'discount_code'
+          LIVE_HTML=\$(curl -fsS --max-time 15 "https://2026091711175w334chu.conohawing.com/tours/custom-request/?deploy_check=\$(date +%s)")
+          printf '%s' "\${LIVE_HTML}" | grep -q 'discount_code'
 
           echo "✅ ConoHa WING deployment succeeded and live page verified!"
           EOF
