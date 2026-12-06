@@ -526,6 +526,77 @@
       border-top: 1px dashed #D3CCBC;
       margin: 2px 0;
     }
+
+    /* フックツアー最終ページ用 カスタムツアー割引CTAボックス */
+    .hook-upsell-box {
+      margin-top: auto;
+      background: linear-gradient(135deg, #0B435B 0%, #145B78 100%);
+      color: #FFFFFF;
+      border-radius: 12px;
+      padding: 10px 14px;
+      border: 1.5px solid #F4A92A;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .hook-upsell-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .hook-upsell-title {
+      font-size: 9.5pt;
+      font-weight: 900;
+      color: #FFF4D6;
+    }
+
+    .hook-upsell-price {
+      background: #F4A92A;
+      color: #1A1A1A;
+      font-size: 8pt;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      white-space: nowrap;
+    }
+
+    .hook-upsell-desc {
+      font-size: 7.8pt;
+      line-height: 1.4;
+      color: #E2ECF1;
+      margin-bottom: 6px;
+    }
+
+    .hook-upsell-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 7.8pt;
+    }
+
+    .hook-upsell-link {
+      color: #FFFFFF;
+      font-weight: 700;
+      text-decoration: underline;
+      word-break: break-all;
+    }
+
+    .hook-upsell-code {
+      background: #FFFFFF;
+      color: #0B435B;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -734,6 +805,27 @@
       <hr class="guide-divider">
       {% endif %}
       {% endfor %}
+
+      {% if hook_upsell %}
+      <div class="hook-upsell-box">
+        <div class="hook-upsell-top">
+          <span class="hook-upsell-title">{{ hook_upsell.title if hook_upsell.title else 'Want a Custom Japan Itinerary Made Just for You?' }}</span>
+          <span class="hook-upsell-price">{{ hook_upsell.price_badge if hook_upsell.price_badge else 'Special: $30 USD (Regular $35)' }}</span>
+        </div>
+        <p class="hook-upsell-desc">
+          {{ hook_upsell.desc if hook_upsell.desc else 'As a thank-you for purchasing this $5 guide, enjoy $5 OFF your tailor-made Custom Tour PDF ($30 instead of $35). Enter the secret discount code below on our request page!' }}
+        </p>
+        <div class="hook-upsell-footer">
+          <div>
+            Apply here:
+            <a class="hook-upsell-link" href="{{ hook_upsell.url if hook_upsell.url else 'http://2026091711175w334chu.conohawing.com/tours/custom-request/' }}">
+              {{ hook_upsell.url if hook_upsell.url else 'http://2026091711175w334chu.conohawing.com/tours/custom-request/' }}
+            </a>
+          </div>
+          <div class="hook-upsell-code">CODE: {{ hook_upsell.code if hook_upsell.code else 'SHIBUYA5' }}</div>
+        </div>
+      </div>
+      {% endif %}
 
     </div>
 

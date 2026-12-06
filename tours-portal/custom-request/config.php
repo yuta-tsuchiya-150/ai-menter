@@ -4,9 +4,9 @@ declare(strict_types=1);
 /**
  * Custom Tour Request Form - Configuration
  *
- * 管理者メールアドレスや送信元設定は、以下のいずれかで簡単に変更できます：
+ * 管理者メールアドレス・割引コード（合言葉）・決済用URLは、以下のいずれかで変更できます：
  *  1. 同じフォルダに `.env` ファイルを配置する（推奨・Git管理外）
- *  2. 下記 $defaults 配列の値を直接編集する
+ *  2. 下記配列のデフォルト値を直接編集する
  */
 
 if (!function_exists('ctr_load_env')) {
@@ -69,6 +69,16 @@ $getSetting = static function (string $key, string $default) use ($envValues): s
     return $default;
 };
 
+// 割引コード（合言葉）リストをカンマ区切りから正規化（大文字・空白除去）
+$rawCodes      = $getSetting('DISCOUNT_CODES', 'SHIBUYA5');
+$discountCodes = [];
+foreach (explode(',', $rawCodes) as $codeItem) {
+    $normalized = strtoupper(trim($codeItem));
+    if ($normalized !== '') {
+        $discountCodes[] = $normalized;
+    }
+}
+
 return [
     // 管理者通知先メールアドレス（後で .env またはここで差し替え可能）
     'admin_email'       => $getSetting('ADMIN_EMAIL', 't1738315@gmail.com'),
@@ -85,6 +95,19 @@ return [
 
     // タイムゾーン
     'timezone'          => $getSetting('APP_TIMEZONE', 'Asia/Tokyo'),
+
+    // 料金体系 (USD)
+    'hook_tour_price_usd'  => (int)$getSetting('HOOK_TOUR_PRICE_USD', '5'),
+    'standard_price_usd'   => (int)$getSetting('STANDARD_PRICE_USD', '35'),
+    'discounted_price_usd' => (int)$getSetting('DISCOUNTED_PRICE_USD', '30'),
+
+    // フックツアー購入者向けの割引コード（合言葉・複数指定はカンマ区切り、大文字小文字不問）
+    'discount_codes'    => $discountCodes,
+
+    // 決済用URL（Stripe Payment Link 等を設定すると、受領メール・管理者返信テンプレに自動記載されます）
+    // 空のままの場合は「販売側で内容確認後に決済用URLをメール送付」の文面で案内されます
+    'payment_url_standard'   => $getSetting('PAYMENT_URL_STANDARD', ''),
+    'payment_url_discounted' => $getSetting('PAYMENT_URL_DISCOUNTED', ''),
 
     // 受付ログ保存ディレクトリ（.htaccessで外部アクセス禁止）
     'data_dir'          => __DIR__ . '/data',
