@@ -97,9 +97,12 @@ return [
     'timezone'          => $getSetting('APP_TIMEZONE', 'Asia/Tokyo'),
 
     // 料金体系 (USD)
+    // 2日間工程: 通常 $35 / 割引コード適用時 $30、以降1日追加ごとに +$15
     'hook_tour_price_usd'  => (int)$getSetting('HOOK_TOUR_PRICE_USD', '5'),
+    'base_days'            => (int)$getSetting('BASE_DAYS', '2'),
     'standard_price_usd'   => (int)$getSetting('STANDARD_PRICE_USD', '35'),
     'discounted_price_usd' => (int)$getSetting('DISCOUNTED_PRICE_USD', '30'),
+    'extra_day_price_usd'  => (int)$getSetting('EXTRA_DAY_PRICE_USD', '15'),
 
     // フックツアー購入者向けの割引コード（合言葉・複数指定はカンマ区切り、大文字小文字不問）
     'discount_codes'    => $discountCodes,

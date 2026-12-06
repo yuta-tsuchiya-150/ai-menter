@@ -810,16 +810,16 @@
       <div class="hook-upsell-box">
         <div class="hook-upsell-top">
           <span class="hook-upsell-title">{{ hook_upsell.title if hook_upsell.title else 'Want a Custom Japan Itinerary Made Just for You?' }}</span>
-          <span class="hook-upsell-price">{{ hook_upsell.price_badge if hook_upsell.price_badge else 'Special: $30 USD (Regular $35)' }}</span>
+          <span class="hook-upsell-price">{{ hook_upsell.price_badge if hook_upsell.price_badge else '2 Days: $30 USD with Code (Reg. $35, +$15/extra day)' }}</span>
         </div>
         <p class="hook-upsell-desc">
-          {{ hook_upsell.desc if hook_upsell.desc else 'As a thank-you for purchasing this $5 guide, enjoy $5 OFF your tailor-made Custom Tour PDF ($30 instead of $35). Enter the secret discount code below on our request page!' }}
+          {{ hook_upsell.desc if hook_upsell.desc else 'As a thank-you for purchasing this $5 guide, enjoy $5 OFF your tailor-made 2-day Custom Tour PDF ($30 instead of $35; +$15 per additional day). Enter the secret discount code below on our HTTPS request page!' }}
         </p>
         <div class="hook-upsell-footer">
           <div>
             Apply here:
-            <a class="hook-upsell-link" href="{{ hook_upsell.url if hook_upsell.url else 'http://2026091711175w334chu.conohawing.com/tours/custom-request/' }}">
-              {{ hook_upsell.url if hook_upsell.url else 'http://2026091711175w334chu.conohawing.com/tours/custom-request/' }}
+            <a class="hook-upsell-link" href="{{ hook_upsell.url if hook_upsell.url else 'https://2026091711175w334chu.conohawing.com/tours/custom-request/' }}">
+              {{ hook_upsell.url if hook_upsell.url else 'https://2026091711175w334chu.conohawing.com/tours/custom-request/' }}
             </a>
           </div>
           <div class="hook-upsell-code">CODE: {{ hook_upsell.code if hook_upsell.code else 'SHIBUYA5' }}</div>

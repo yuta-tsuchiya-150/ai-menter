@@ -1,3 +1,11 @@
+# Force HTTPS (close plain HTTP access)
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+
 # Deny direct web access to sensitive configuration and log files
 <FilesMatch "(^\.env|\.env\.example|config\.php|\.(json|jsonl|csv|log|bak))$">
     <IfModule mod_authz_core.c>
@@ -12,6 +20,7 @@
 Options -Indexes
 
 <IfModule mod_headers.c>
+    Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
     Header set X-Content-Type-Options "nosniff"
     Header set X-Frame-Options "SAMEORIGIN"
     Header set Referrer-Policy "strict-origin-when-cross-origin"

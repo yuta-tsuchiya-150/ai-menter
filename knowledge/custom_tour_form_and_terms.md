@@ -7,22 +7,26 @@
 
 ---
 
-## 1. 料金体系・フックツアー購入者割引・決済フロー
+## 1. 料金体系・フックツアー購入者割引・HTTPS専用運用
 
 | 商品 / 区分 | 価格 (USD) | 内容・適用条件 |
 | :--- | :---: | :--- |
-| **フックツアー PDF（基本ガイド）** | **$5** | 渋谷基本ツアー等の既製ガイド。最終ページにカスタムツアー申込URLと「合言葉（割引コード）」を記載。 |
-| **カスタムツアー PDF（通常）** | **$35** | 顧客ごとの日程・人数・興味・食事制限・言語に合わせたオーダーメイドA4ガイドPDF。 |
-| **カスタムツアー PDF（フック購入者割引）** | **$30**（$5 OFF） | カスタム申込画面の「割引コード」欄にフックツアー最終ページの合言葉（初期設定: `SHIBUYA5`）を入力し、サーバー側照合が一致した場合に適用。 |
+| **フックツアー PDF（基本ガイド）** | **$5** | 渋谷基本ツアー等の既製ガイド。最終ページにカスタムツアー申込URL（HTTPS）と「合言葉（割引コード）」を記載。 |
+| **カスタムツアー PDF（2日間工程・通常）** | **$35** | 2日間工程の基本料金（顧客ごとの要望・言語に合わせたオーダーメイドA4ガイドPDF）。 |
+| **追加日程（3日目以降）** | **+$15 / 1日** | 2日間工程を超えた場合、1日追加ごとに $15 追加（例：3日間 $50 / 4日間 $65 / 5日間 $80）。 |
+| **カスタムツアー PDF（割引コード適用）** | **$30**（2日間基本 / $5 OFF） | フックツアー最終ページの合言葉（初期設定: `SHIBUYA5`）を入力・一致で基本料金が $30 に割引（3日目以降は +$15/日）。 |
+
+> **HTTPS 専用運用（HTTP 遮断・強制リダイレクト）**:  
+> `tours-portal/.htaccess` および `tours-portal/custom-request/.htaccess` により、平文 `http://` アクセスはすべて **`https://`** へ 301 強制リダイレクトされ、HSTS ヘッダーも付与されます。公式URLは **`https://2026091711175w334chu.conohawing.com/tours/custom-request/`** のみをご案内します。
 
 ### 販売・決済の運用フロー
-1. 申込者がカスタムツアー申込画面（`http://2026091711175w334chu.conohawing.com/tours/custom-request/`）から要望＋（フック購入者は）割引コードを送信。
+1. 申込者がカスタムツアー申込画面（`https://2026091711175w334chu.conohawing.com/tours/custom-request/`）から行程日数（2日間〜）・要望・（フック購入者は）割引コードを送信。
    - URL に `?code=SHIBUYA5` を付けて誘導すると、割引コード欄に自動入力されます。
    - 割引コードは PHP サーバー側（`hash_equals`）で安全に照合され、誤入力時はエラー表示でスペルミスを防止します。
-2. 販売側（`t1738315@gmail.com`）に **`[$30 割引適用 / Code: SHIBUYA5]`** または **`[$35 通常]`** の件名付きで通知メールが届きます。
-   - 管理者メール下部には、そのまま顧客へ返信（Reply-To）できる **「受領連絡＋$30/$35決済用URL送付」英文返信テンプレート** が自動生成されます。
-3. 販売側が内容を確認し、受領連絡と一緒に該当金額（$30 または $35）の請求書・決済用URLを送付します。
-   - （※ `.env` に `PAYMENT_URL_STANDARD` / `PAYMENT_URL_DISCOUNTED` を設定した場合は、申込直後の自動受領メールおよび完了画面にも該当金額の決済用URLを自動同梱できます。）
+2. 販売側（`t1738315@gmail.com`）に日数と計算済み金額（例：`[$30 USD / 2 Days / 割引: SHIBUYA5]` や `[$50 USD / 3 Days / 通常]`）の件名付きで通知メールが届きます。
+   - 管理者メール下部には、そのまま顧客へ返信（Reply-To）できる **「受領連絡＋請求金額に応じた決済用URL送付」英文返信テンプレート** が自動生成されます。
+3. 販売側が内容を確認し、受領連絡と一緒に該当金額の請求書・決済用URLを送付します。
+   - （※ `.env` に `PAYMENT_URL_STANDARD` / `PAYMENT_URL_DISCOUNTED` を設定した場合は、2日間工程の申込直後の自動受領メールおよび完了画面にも該当金額の決済用URLを自動同梱できます。）
 4. 入金確認後、カスタムツアーPDFを作成して納品します。
 
 ---
@@ -50,17 +54,17 @@ with crowd-avoidance timing, local insider tips, and backup
 spots.
 
 EXCLUSIVE $5 OFF — YOUR $5 GUIDE PAYS FOR ITSELF!
-• Standard Custom Tour PDF : $35 USD
-• Your Special Price       : $30 USD (Save $5!)
-• Secret Discount Code     : SHIBUYA5
+• Standard 2-Day Custom Tour PDF : $35 USD (+$15 per additional day)
+• Your Special 2-Day Price       : $30 USD (Save $5! +$15 per additional day)
+• Secret Discount Code           : SHIBUYA5
 
 HOW IT WORKS:
-1. Submit Your Request & Enter Code "SHIBUYA5" (No charge today)
-2. Receive Confirmation & $30 Payment Link (Emailed within 24–48h)
+1. Choose Your Trip Length & Enter Code "SHIBUYA5" (No charge today)
+2. Receive Confirmation & Payment Link (Emailed within 24–48h)
 3. Receive Your Custom PDF (Delivered in your chosen language)
 
->>> Request Your Custom Tour ($30 with code SHIBUYA5):
-http://2026091711175w334chu.conohawing.com/tours/custom-request/
+>>> Request Your Custom Tour (2 Days $30 with code SHIBUYA5):
+https://2026091711175w334chu.conohawing.com/tours/custom-request/
 [ Scan QR Code on the right to open on your phone ]
 ```
 
@@ -72,11 +76,12 @@ TERMS & DISCLAIMER (IMPORTANT)
   tailor-made digital travel itinerary & guide PDFs (informational
   content only). We do not book, arrange, or guarantee flights,
   hotels, restaurants, tours, or admission tickets.
-• Pricing & Payment: Standard Custom Tour PDF is $35 USD ($30 USD
-  with the valid discount code from our $5 tour guide). Submitting
-  a request does not charge you automatically. After receiving your
-  request, we email a confirmation and secure payment URL. Guide
-  creation starts only after payment is confirmed.
+• Pricing & Payment: A 2-day Custom Tour PDF is $35 USD ($30 USD
+  with the valid discount code from our $5 guide), plus $15 USD
+  for each additional day. Submitting a request does not charge
+  you automatically. After receiving your request, we email a
+  confirmation and secure payment URL. Guide creation starts only
+  after payment is confirmed.
 • Cancellations & Refunds: Because each guide is a custom digital
   product tailored to your trip, cancellations and refunds are
   generally not available once payment is completed and creation
@@ -126,7 +131,8 @@ PAYMENT_URL_DISCOUNTED=
 ---
 
 ## 4. デプロイ後の動作確認チェックリスト
-1. **料金表示**: `http://2026091711175w334chu.conohawing.com/tours/custom-request/` を開き、通常 `$35 USD`・フック購入者 `$30 USD（$5 OFF）` の料金バナーと割引コード入力欄が表示されること。
+1. **HTTP 閉鎖・HTTPS 強制確認**: `http://2026091711175w334chu.conohawing.com/tours/custom-request/` へアクセスした際、`301` で自動的に `https://` へ切り替わること。
+2. **料金表示**: `https://2026091711175w334chu.conohawing.com/tours/custom-request/` を開き、「2日間工程 $35 USD / 追加1日ごとに +$15 USD / 割引コード適用で2日間 $30 USD」と日数プルダウン・割引コード欄が表示されること。
 2. **割引コード一致テスト**: 割引コード欄に `SHIBUYA5`（小文字 `shibuya5` でも可）を入れて送信 → 完了画面に **`$30 USD ($5 OFF Applied!)`** と表示され、管理者メール件名に `[$30 割引適用 / Code: SHIBUYA5]` が付くこと。
 3. **割引コード不一致テスト**: 誤ったコード（例：`WRONG123`）を入れて送信 → エラーメッセージが表示され、意図せず `$35` で通ってしまうのを防ぐこと。
 4. **割引コード未入力テスト**: 空欄のまま送信 → **`$35 USD`** として受付され、管理者メール件名に `[$35 通常]` と返信テンプレートが付くこと。

@@ -228,6 +228,13 @@ body {
   color: #DCE8EE;
 }
 
+.price-tier-extra {
+  margin: 4px 0 0;
+  font-size: 12.8px;
+  line-height: 1.4;
+  color: #FFF4D6;
+}
+
 .price-tier-note {
   margin: 4px 0 0;
   font-size: 12.2px;

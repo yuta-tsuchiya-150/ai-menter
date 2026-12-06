@@ -6,23 +6,58 @@ declare(strict_types=1);
  * Compatible with ConoHa WING PHP 7.4+ / 8.x
  *
  * Pricing & Discount Flow:
- *  - Hook Tour Guide PDF : $5 USD (includes link + secret discount code on last page)
- *  - Custom Tour PDF     : $35 USD standard / $30 USD for Hook Tour buyers with valid code
+ *  - Hook Tour Guide PDF : $5 USD (includes HTTPS link + secret discount code on last page)
+ *  - Custom Tour PDF     : 2-day itinerary $35 USD, +$15 USD per additional day
+ *  - With Discount Code  : $30 USD for 2-day itinerary ($5 OFF, +$15 USD per additional day)
  *  - Payment Flow        : Seller receives request -> sends receipt confirmation + payment URL
- *                          (or auto-includes payment URL if configured in .env)
  */
 
 $config = require __DIR__ . '/config.php';
 date_default_timezone_set($config['timezone']);
 
 $hookPriceUsd       = (int)($config['hook_tour_price_usd'] ?? 5);
+$baseDays           = max(1, (int)($config['base_days'] ?? 2));
 $standardPriceUsd   = (int)($config['standard_price_usd'] ?? 35);
 $discountedPriceUsd = (int)($config['discounted_price_usd'] ?? 30);
+$extraDayPriceUsd   = (int)($config['extra_day_price_usd'] ?? 15);
 $savingsUsd         = max(0, $standardPriceUsd - $discountedPriceUsd);
+
+// Whitelist of selectable itinerary lengths
+$dayOptions = [
+    '2' => [
+        'days'  => 2,
+        'label' => '2-Day Itinerary — $' . $standardPriceUsd . ' USD ($' . $discountedPriceUsd . ' with discount code)',
+    ],
+    '3' => [
+        'days'  => 3,
+        'label' => '3-Day Itinerary — $' . ($standardPriceUsd + $extraDayPriceUsd) . ' USD ($' . ($discountedPriceUsd + $extraDayPriceUsd) . ' with code)',
+    ],
+    '4' => [
+        'days'  => 4,
+        'label' => '4-Day Itinerary — $' . ($standardPriceUsd + $extraDayPriceUsd * 2) . ' USD ($' . ($discountedPriceUsd + $extraDayPriceUsd * 2) . ' with code)',
+    ],
+    '5' => [
+        'days'  => 5,
+        'label' => '5-Day Itinerary — $' . ($standardPriceUsd + $extraDayPriceUsd * 3) . ' USD ($' . ($discountedPriceUsd + $extraDayPriceUsd * 3) . ' with code)',
+    ],
+    '6' => [
+        'days'  => 6,
+        'label' => '6-Day Itinerary — $' . ($standardPriceUsd + $extraDayPriceUsd * 4) . ' USD ($' . ($discountedPriceUsd + $extraDayPriceUsd * 4) . ' with code)',
+    ],
+    '7' => [
+        'days'  => 7,
+        'label' => '7-Day Itinerary — $' . ($standardPriceUsd + $extraDayPriceUsd * 5) . ' USD ($' . ($discountedPriceUsd + $extraDayPriceUsd * 5) . ' with code)',
+    ],
+    '8+' => [
+        'days'  => null,
+        'label' => '8+ Days — Custom Quote ($' . $standardPriceUsd . ' / $' . $discountedPriceUsd . ' base + $' . $extraDayPriceUsd . '/extra day)',
+    ],
+];
 
 // Secure session cookie attributes
 if (session_status() === PHP_SESSION_NONE) {
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
         || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
 
     session_set_cookie_params([
@@ -136,6 +171,7 @@ function save_request_log(array $record, string $dataDir): bool
                 fputcsv($fp, [
                     'request_id',
                     'submitted_at',
+                    'itinerary_days',
                     'invoice_amount_usd',
                     'discount_applied',
                     'discount_code',
@@ -155,6 +191,7 @@ function save_request_log(array $record, string $dataDir): bool
             fputcsv($fp, [
                 $record['request_id'],
                 $record['submitted_at'],
+                $record['itinerary_days'],
                 $record['invoice_amount_usd'],
                 $record['discount_applied'] ? 'yes' : 'no',
                 $record['discount_code'],
@@ -243,6 +280,7 @@ if (isset($_GET['code']) && is_string($_GET['code'])) {
 
 // Default form state
 $formData = [
+    'itinerary_days'     => '2',
     'travel_dates'       => '',
     'group_info'         => '',
     'interests'          => '',
@@ -271,6 +309,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         // Silently redirect to fake success without logging or mailing spam
         $_SESSION['ctr_last_submission'] = [
             'request_id'         => 'REQ-' . date('Ymd-His'),
+            'itinerary_days'     => '2 Days',
             'travel_dates'       => '',
             'group_info'         => '',
             'interests'          => '',
@@ -279,7 +318,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             'email'              => '',
             'discount_code'      => '',
             'discount_applied'   => false,
-            'invoice_amount_usd' => $standardPriceUsd,
+            'invoice_amount_usd' => (string)$standardPriceUsd,
+            'invoice_display'    => '$' . $standardPriceUsd . ' USD',
             'payment_url'        => '',
             'is_spam_trap'       => true,
         ];
@@ -311,6 +351,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 
     // 5. Collect and normalize fields
+    $formData['itinerary_days']     = clean_line((string)($_POST['itinerary_days'] ?? '2'), 10);
     $formData['travel_dates']       = clean_line((string)($_POST['travel_dates'] ?? ''), 160);
     $formData['group_info']         = clean_line((string)($_POST['group_info'] ?? ''), 160);
     $formData['interests']          = clean_multiline((string)($_POST['interests'] ?? ''), 2500);
@@ -322,8 +363,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $formData['agree_terms']        = isset($_POST['agree_terms']) && (string)$_POST['agree_terms'] === '1';
 
     // 6. Field validation
+    if (!array_key_exists($formData['itinerary_days'], $dayOptions)) {
+        $fieldErrors['itinerary_days'] = 'Please select your itinerary length.';
+    }
     if ($formData['travel_dates'] === '') {
-        $fieldErrors['travel_dates'] = 'Please enter your travel dates and approximate number of days.';
+        $fieldErrors['travel_dates'] = 'Please enter your planned travel dates.';
     }
     if ($formData['group_info'] === '') {
         $fieldErrors['group_info'] = 'Please enter your group size and age range.';
@@ -346,7 +390,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if (verify_discount_code($formData['discount_code'], (array)($config['discount_codes'] ?? []))) {
             $discountApplied = true;
         } else {
-            $fieldErrors['discount_code'] = 'That discount code does not match our records. Please check the secret code on the last page of your $' . $hookPriceUsd . ' tour guide, or leave this field blank to request at the standard $' . $standardPriceUsd . ' price.';
+            $fieldErrors['discount_code'] = 'That discount code does not match our records. Please check the secret code on the last page of your $' . $hookPriceUsd . ' tour guide, or leave this field blank for standard pricing ($' . $standardPriceUsd . ' for 2 days, +$' . $extraDayPriceUsd . '/extra day).';
         }
     }
 
@@ -364,10 +408,33 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             ? 'Other: ' . $formData['pdf_language_other']
             : $config['language_options'][$formData['pdf_language']];
 
-        $invoiceAmountUsd = $discountApplied ? $discountedPriceUsd : $standardPriceUsd;
-        $paymentUrl       = $discountApplied
-            ? trim((string)($config['payment_url_discounted'] ?? ''))
-            : trim((string)($config['payment_url_standard'] ?? ''));
+        $selectedDayMeta = $dayOptions[$formData['itinerary_days']];
+        $selectedDaysInt = $selectedDayMeta['days']; // int|null
+        $basePriceUsd    = $discountApplied ? $discountedPriceUsd : $standardPriceUsd;
+
+        if ($selectedDaysInt !== null) {
+            $extraDays        = max(0, $selectedDaysInt - $baseDays);
+            $invoiceAmountNum = $basePriceUsd + ($extraDays * $extraDayPriceUsd);
+            $invoiceAmountStr = (string)$invoiceAmountNum;
+            $invoiceDisplay   = '$' . $invoiceAmountNum . ' USD';
+            $daysDisplayEn    = $selectedDaysInt . ' Days';
+            $daysDisplayJa    = $selectedDaysInt . '日間' . ($extraDays > 0 ? '（基本' . $baseDays . '日 + 追加' . $extraDays . '日）' : '（基本' . $baseDays . '日間工程）');
+        } else {
+            $extraDays        = null;
+            $invoiceAmountNum = null;
+            $invoiceAmountStr = 'Custom Quote';
+            $invoiceDisplay   = 'Custom Quote ($' . $basePriceUsd . ' base + $' . $extraDayPriceUsd . '/extra day)';
+            $daysDisplayEn    = '8+ Days (Custom)';
+            $daysDisplayJa    = '8日間以上（基本' . $baseDays . '日 $' . $basePriceUsd . ' + 追加1日ごと $' . $extraDayPriceUsd . ' で個別計算）';
+        }
+
+        // Auto-attach fixed payment URL only for exact 2-day base plans when configured in .env
+        $paymentUrl = '';
+        if ($selectedDaysInt === $baseDays) {
+            $paymentUrl = $discountApplied
+                ? trim((string)($config['payment_url_discounted'] ?? ''))
+                : trim((string)($config['payment_url_standard'] ?? ''));
+        }
 
         $requestId   = 'REQ-' . date('Ymd-His') . '-' . strtoupper(bin2hex(random_bytes(2)));
         $submittedAt = date('Y-m-d H:i:s T');
@@ -377,39 +444,40 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $dietaryDisplay = $formData['dietary'] !== '' ? $formData['dietary'] : 'None specified';
 
         $priceSummaryJa = $discountApplied
-            ? '$' . $discountedPriceUsd . ' USD（フック購入者割引 $' . $savingsUsd . ' OFF 適用 / 合言葉一致: ' . $formData['discount_code'] . '）'
-            : '$' . $standardPriceUsd . ' USD（通常価格 / 割引コード未入力）';
+            ? $invoiceDisplay . '（' . $daysDisplayJa . ' / フック購入者割引 $' . $savingsUsd . ' OFF 適用 / 合言葉一致: ' . $formData['discount_code'] . '）'
+            : $invoiceDisplay . '（' . $daysDisplayJa . ' / 通常価格）';
 
         $priceSummaryEn = $discountApplied
-            ? '$' . $discountedPriceUsd . ' USD ($' . $savingsUsd . ' OFF Hook Tour Buyer Discount applied - Code: ' . $formData['discount_code'] . ')'
-            : '$' . $standardPriceUsd . ' USD (Standard Custom Tour PDF)';
+            ? $invoiceDisplay . ' (' . $daysDisplayEn . ' - $' . $savingsUsd . ' OFF Hook Tour Buyer Discount applied, Code: ' . $formData['discount_code'] . ')'
+            : $invoiceDisplay . ' (' . $daysDisplayEn . ' - Standard Pricing: $' . $standardPriceUsd . ' for 2 days, +$' . $extraDayPriceUsd . '/extra day)';
 
         $subjectTag = $discountApplied
-            ? '[$' . $discountedPriceUsd . ' 割引適用 / Code: ' . $formData['discount_code'] . ']'
-            : '[$' . $standardPriceUsd . ' 通常]';
+            ? '[' . $invoiceDisplay . ' / ' . $daysDisplayEn . ' / 割引: ' . $formData['discount_code'] . ']'
+            : '[' . $invoiceDisplay . ' / ' . $daysDisplayEn . ' / 通常]';
 
         // --- Admin notification email (includes ready-to-reply receipt + payment URL template) ---
         $adminSubject = '[Custom Tour Request] ' . $subjectTag . ' ' . $requestId . ' (' . $resolvedLanguage . ')';
 
         $paymentUrlForTemplate = $paymentUrl !== ''
             ? $paymentUrl
-            : '[ここに $' . $invoiceAmountUsd . ' USD 用の決済用URL / 請求書URL を貼り付け]';
+            : '[ここに ' . $invoiceDisplay . ' 用の決済用URL / 請求書URL を貼り付け]';
 
         $autoSentNote = $paymentUrl !== ''
             ? '※ .env に決済用URLが設定されているため、自動返信メールに決済用URLを同梱送信済みです。'
-            : '※ 決済用URLは未自動送信です。内容確認後、下記の返信テンプレートに $' . $invoiceAmountUsd . ' USD の決済用URLを貼ってそのまま返信してください。';
+            : '※ 決済用URLは未自動送信です。内容確認後、下記の返信テンプレートに ' . $invoiceDisplay . ' の決済用URLを貼ってそのまま返信してください。';
 
         $adminBody = implode("\n", [
             '新しいカスタムツアー作成リクエストを受信しました。',
             '====================================================',
             '受付ID (Request ID)  : ' . $requestId,
             '受信日時 (Timestamp) : ' . $submittedAt,
+            '行程日数 (Length)    : ' . $daysDisplayJa,
             '請求金額 (Invoice)   : ' . $priceSummaryJa,
             '====================================================',
             $autoSentNote,
             '',
-            '1. Travel Dates (旅行日程・日数):',
-            $formData['travel_dates'],
+            '1. Itinerary Length & Travel Dates (希望日数・旅行日程):',
+            $daysDisplayEn . ' / ' . $formData['travel_dates'],
             '',
             '2. Group Size & Ages (参加人数・年齢層):',
             $formData['group_info'],
@@ -427,7 +495,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $formData['email'],
             '',
             '7. Discount Code (フックツアー合言葉):',
-            $discountApplied ? $formData['discount_code'] . ' (VERIFIED -> $' . $discountedPriceUsd . ' USD)' : 'None (Standard -> $' . $standardPriceUsd . ' USD)',
+            $discountApplied
+                ? $formData['discount_code'] . ' (VERIFIED -> Base $' . $discountedPriceUsd . ' USD)'
+                : 'None (Standard -> Base $' . $standardPriceUsd . ' USD)',
             '',
             '====================================================',
             '▼ お客様への「受領連絡＋決済用URL送付」返信テンプレート',
@@ -438,10 +508,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             'Hello,',
             '',
             'Thank you for your Custom Japan Tour PDF request (' . $requestId . ')!',
-            'We have reviewed your travel details and would be delighted to create your custom guide in ' . $resolvedLanguage . '.',
+            'We have reviewed your ' . $daysDisplayEn . ' travel details and would be delighted to create your custom guide in ' . $resolvedLanguage . '.',
             '',
             'Invoice Amount: ' . $priceSummaryEn,
-            'Secure Payment Link ($' . $invoiceAmountUsd . ' USD):',
+            'Secure Payment Link (' . $invoiceDisplay . '):',
             $paymentUrlForTemplate,
             '',
             'Once your payment is confirmed, we will begin crafting your bespoke PDF guide and deliver it to this email address.',
@@ -467,8 +537,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
         // --- Auto-reply email to requester ---
         $userSubject = $paymentUrl !== ''
-            ? 'Request Received & Payment Link ($' . $invoiceAmountUsd . ' USD) - ' . $requestId
-            : 'We received your Custom Japan Tour Request ($' . $invoiceAmountUsd . ' USD) - ' . $requestId;
+            ? 'Request Received & Payment Link (' . $invoiceDisplay . ') - ' . $requestId
+            : 'We received your Custom Japan Tour Request (' . $invoiceDisplay . ') - ' . $requestId;
 
         $paymentSectionLines = $paymentUrl !== ''
             ? [
@@ -485,12 +555,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 '----------------------------------------------------',
                 'NEXT STEPS (Receipt Confirmation & Payment Link)',
                 '----------------------------------------------------',
-                'Confirmed Price: ' . $priceSummaryEn,
+                'Estimated Invoice: ' . $priceSummaryEn,
                 '',
                 '1. Our team has received your request and will review your details',
                 '   within 24-48 hours.',
                 '2. We will email you our official receipt confirmation together with',
-                '   your secure payment URL for $' . $invoiceAmountUsd . ' USD.',
+                '   your secure payment URL for ' . $invoiceDisplay . '.',
                 '3. Once your payment is confirmed, we will craft and deliver your',
                 '   custom travel guide PDF in ' . $resolvedLanguage . '.',
             ];
@@ -509,6 +579,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             '----------------------------------------------------',
             'SUMMARY OF YOUR REQUEST',
             '----------------------------------------------------',
+            'Itinerary Length       : ' . $daysDisplayEn,
             'Invoice Amount         : ' . $priceSummaryEn,
             'Travel Dates           : ' . $formData['travel_dates'],
             'Group Size & Ages      : ' . $formData['group_info'],
@@ -520,6 +591,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             '----------------------------------------------------',
             'IMPORTANT REMINDER',
             '----------------------------------------------------',
+            '- Pricing: $' . $standardPriceUsd . ' USD for a 2-day itinerary ($' . $discountedPriceUsd . ' USD with valid',
+            '  hook tour discount code), plus $' . $extraDayPriceUsd . ' USD per additional day.',
             '- This is a custom digital travel guide (PDF) creation service,',
             '  not a travel booking agency (flights/hotels/tickets are not booked).',
             '- Submitting this form does not automatically charge your card.',
@@ -546,7 +619,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $record = [
             'request_id'         => $requestId,
             'submitted_at'       => $submittedAt,
-            'invoice_amount_usd' => $invoiceAmountUsd,
+            'itinerary_days'     => $daysDisplayEn,
+            'invoice_amount_usd' => $invoiceAmountStr,
             'discount_applied'   => $discountApplied,
             'discount_code'      => $discountApplied ? $formData['discount_code'] : '',
             'payment_url_sent'   => $paymentUrl !== '',
@@ -573,6 +647,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $_SESSION['ctr_last_sent_ts'] = time();
             $_SESSION['ctr_last_submission'] = [
                 'request_id'         => $requestId,
+                'itinerary_days'     => $daysDisplayEn,
                 'travel_dates'       => $formData['travel_dates'],
                 'group_info'         => $formData['group_info'],
                 'interests'          => $formData['interests'],
@@ -581,7 +656,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 'email'              => $formData['email'],
                 'discount_code'      => $discountApplied ? $formData['discount_code'] : '',
                 'discount_applied'   => $discountApplied,
-                'invoice_amount_usd' => $invoiceAmountUsd,
+                'invoice_amount_usd' => $invoiceAmountStr,
+                'invoice_display'    => $invoiceDisplay,
                 'payment_url'        => $paymentUrl,
                 'is_spam_trap'       => false,
             ];
@@ -596,8 +672,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Custom Japan Tour PDF Request ($<?= $standardPriceUsd ?> / $<?= $discountedPriceUsd ?> with Code) | <?= h($config['brand_name']) ?></title>
-  <meta name="description" content="Request a tailor-made Japan travel itinerary PDF ($<?= $standardPriceUsd ?> USD standard, or $<?= $discountedPriceUsd ?> USD with the discount code from our $<?= $hookPriceUsd ?> tour guide).">
+  <title>Custom Japan Tour PDF Request (2 Days $<?= $standardPriceUsd ?> / +$<?= $extraDayPriceUsd ?>/day) | <?= h($config['brand_name']) ?></title>
+  <meta name="description" content="Request a tailor-made Japan travel itinerary PDF: 2-day itinerary $<?= $standardPriceUsd ?> USD (+$<?= $extraDayPriceUsd ?> per additional day), or $<?= $discountedPriceUsd ?> USD for 2 days with a discount code.">
   <meta name="robots" content="noindex, nofollow">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -613,7 +689,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
           <span class="brand-sub">Bespoke Japan Travel Guide PDFs</span>
         </div>
       </a>
-      <span class="header-badge">Custom $<?= $standardPriceUsd ?> &middot; Guide Buyers $<?= $discountedPriceUsd ?></span>
+      <span class="header-badge">2 Days $<?= $standardPriceUsd ?> (+$<?= $extraDayPriceUsd ?>/day) &middot; Code $<?= $discountedPriceUsd ?></span>
     </div>
   </header>
 
@@ -626,22 +702,30 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         Want a personalized itinerary crafted around your pace, favorite neighborhoods, and food preferences? Tell us about your trip—including crowd-avoidance timing, local hidden gems, and dietary-safe spots.
       </p>
 
-      <!-- Transparent Pricing Banner ($35 Standard / $30 Hook Tour Buyer Discount) -->
+      <!-- Transparent Pricing Banner (2-Day $35, +$15/extra day, $30 with discount code) -->
       <div class="pricing-banner" aria-label="Custom Tour Pricing">
         <div class="price-tier">
-          <span class="price-tier-label">Standard Custom Tour PDF</span>
-          <div class="price-tier-amount">$<?= $standardPriceUsd ?> <span class="price-currency">USD</span></div>
-          <p class="price-tier-note">Bespoke itinerary, insider tips &amp; map links in your language.</p>
+          <span class="price-tier-label">Standard Pricing (2-Day Itinerary)</span>
+          <div class="price-tier-amount">$<?= $standardPriceUsd ?> <span class="price-currency">USD / 2 days</span></div>
+          <p class="price-tier-extra">
+            <strong>+$<?= $extraDayPriceUsd ?> USD</strong> for each additional day (Day 3+)
+          </p>
+          <p class="price-tier-note">
+            Example: 2 Days = $<?= $standardPriceUsd ?> &middot; 3 Days = $<?= $standardPriceUsd + $extraDayPriceUsd ?> &middot; 4 Days = $<?= $standardPriceUsd + ($extraDayPriceUsd * 2) ?>
+          </p>
         </div>
         <div class="price-tier price-tier-special">
-          <span class="price-tier-badge">Save $<?= $savingsUsd ?> &middot; Hook Tour Buyer Perk</span>
-          <span class="price-tier-label">Purchased Our $<?= $hookPriceUsd ?> Tour Guide?</span>
+          <span class="price-tier-badge">Discount Code Offer &middot; Save $<?= $savingsUsd ?></span>
+          <span class="price-tier-label">Have a Discount Code? ($<?= $hookPriceUsd ?> Guide Buyers)</span>
           <div class="price-tier-amount">
-            <span class="price-strike" aria-label="Regular price $<?= $standardPriceUsd ?>">$<?= $standardPriceUsd ?></span>
-            $<?= $discountedPriceUsd ?> <span class="price-currency">USD</span>
+            <span class="price-strike" aria-label="Regular 2-day price $<?= $standardPriceUsd ?>">$<?= $standardPriceUsd ?></span>
+            $<?= $discountedPriceUsd ?> <span class="price-currency">USD / 2 days</span>
           </div>
+          <p class="price-tier-extra">
+            <strong>+$<?= $extraDayPriceUsd ?> USD</strong> for each additional day (3 Days = $<?= $discountedPriceUsd + $extraDayPriceUsd ?>, 4 Days = $<?= $discountedPriceUsd + ($extraDayPriceUsd * 2) ?>)
+          </p>
           <p class="price-tier-note">
-            Enter the <strong>secret discount code</strong> from the last page of your $<?= $hookPriceUsd ?> guide below—your $<?= $hookPriceUsd ?> guide purchase is credited in full!
+            Enter the <strong>secret discount code</strong> from the last page of our $<?= $hookPriceUsd ?> tour guide below—your 2-day custom tour drops to <strong>$<?= $discountedPriceUsd ?> USD</strong>!
           </p>
         </div>
       </div>
@@ -651,14 +735,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
           <div class="step-num" aria-hidden="true">1</div>
           <div class="step-body">
             <h2>Submit your request</h2>
-            <p>Share your trip preferences below (plus your discount code if you bought a $<?= $hookPriceUsd ?> guide). No charge today.</p>
+            <p>Choose your trip length &amp; preferences below (and enter your discount code if you have one). No charge today.</p>
           </div>
         </div>
         <div class="step-card">
           <div class="step-num" aria-hidden="true">2</div>
           <div class="step-body">
             <h2>Confirmation &amp; Payment URL</h2>
-            <p>Once we receive your request, we email your confirmation together with your secure payment link ($<?= $standardPriceUsd ?> standard / $<?= $discountedPriceUsd ?> with valid code).</p>
+            <p>Once we receive your request, we email your confirmation together with your secure payment link ($<?= $standardPriceUsd ?> for 2 days, +$<?= $extraDayPriceUsd ?>/extra day, or $<?= $discountedPriceUsd ?> base with valid code).</p>
           </div>
         </div>
         <div class="step-card">
@@ -679,19 +763,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
       <?php if ($successData !== null): ?>
         <!-- Success / Thank You View -->
         <?php
-          $sAmount   = (int)($successData['invoice_amount_usd'] ?? $standardPriceUsd);
-          $sDiscount = !empty($successData['discount_applied']);
-          $sCode     = (string)($successData['discount_code'] ?? '');
-          $sPayUrl   = (string)($successData['payment_url'] ?? '');
+          $sInvoiceDisplay = (string)($successData['invoice_display'] ?? ('$' . $standardPriceUsd . ' USD'));
+          $sDays           = (string)($successData['itinerary_days'] ?? '2 Days');
+          $sDiscount       = !empty($successData['discount_applied']);
+          $sCode           = (string)($successData['discount_code'] ?? '');
+          $sPayUrl         = (string)($successData['payment_url'] ?? '');
         ?>
         <div class="success-panel" role="status" aria-live="polite">
           <div class="success-icon" aria-hidden="true">&#10003;</div>
           <h2>Thank You! Your Request Has Been Received.</h2>
           <p class="success-lead">
             <?php if ($sPayUrl !== ''): ?>
-              We have sent a confirmation email with your secure payment link for <strong>$<?= $sAmount ?> USD</strong> to your inbox.
+              We have sent a confirmation email with your secure payment link for <strong><?= h($sInvoiceDisplay) ?></strong> to your inbox.
             <?php else: ?>
-              We have sent a receipt email to your inbox. Once our team reviews your request, we will reply within <strong>24–48 hours</strong> with our confirmation and your secure payment URL for <strong>$<?= $sAmount ?> USD</strong>.
+              We have sent a receipt email to your inbox. Once our team reviews your request, we will reply within <strong>24–48 hours</strong> with our confirmation and your secure payment URL for <strong><?= h($sInvoiceDisplay) ?></strong>.
             <?php endif; ?>
             <br>No payment has been charged automatically.
           </p>
@@ -702,8 +787,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
               <strong><?= h((string)$successData['request_id']) ?></strong>
             </div>
             <div class="ref-box <?= $sDiscount ? 'ref-box-discount' : '' ?>">
-              Confirmed Invoice Amount
-              <strong>$<?= $sAmount ?> USD<?= $sDiscount ? ' ($' . $savingsUsd . ' OFF Applied!)' : '' ?></strong>
+              Invoice Amount (<?= h($sDays) ?>)
+              <strong><?= h($sInvoiceDisplay) ?><?= $sDiscount ? ' ($' . $savingsUsd . ' OFF Applied!)' : '' ?></strong>
             </div>
           </div>
 
@@ -711,7 +796,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <div class="pay-cta-box">
               <p>Ready to start right away? You can also open your secure payment page below:</p>
               <a href="<?= h($sPayUrl) ?>" class="btn-submit btn-pay-link" target="_blank" rel="noopener noreferrer">
-                Proceed to Payment ($<?= $sAmount ?> USD) &rarr;
+                Proceed to Payment (<?= h($sInvoiceDisplay) ?>) &rarr;
               </a>
             </div>
           <?php endif; ?>
@@ -721,13 +806,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
               <h3>Your Submitted Details</h3>
               <dl class="summary-list">
                 <div class="summary-row">
-                  <dt>Invoice Amount</dt>
+                  <dt>Itinerary Length &amp; Price</dt>
                   <dd>
-                    $<?= $sAmount ?> USD
+                    <?= h($sDays) ?> &middot; <?= h($sInvoiceDisplay) ?>
                     <?php if ($sDiscount): ?>
-                      (Hook Tour Buyer Discount &middot; Code: <?= h($sCode) ?>)
-                    <?php else: ?>
-                      (Standard Price)
+                      (Discount Code: <?= h($sCode) ?>)
                     <?php endif; ?>
                   </dd>
                 </div>
@@ -770,7 +853,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         <!-- Request Form View -->
         <div class="card-intro">
           <h2>Tell Us About Your Ideal Japan Trip</h2>
-          <p>Takes about 2 minutes. Standard custom tour is <strong>$<?= $standardPriceUsd ?> USD</strong> (or <strong>$<?= $discountedPriceUsd ?> USD</strong> with the secret code from our $<?= $hookPriceUsd ?> guide).</p>
+          <p>
+            <strong>2-day itinerary: $<?= $standardPriceUsd ?> USD</strong> (<strong>$<?= $discountedPriceUsd ?> USD</strong> with discount code) &middot; <strong>+$<?= $extraDayPriceUsd ?> USD per additional day</strong>. Takes about 2 minutes.
+          </p>
         </div>
 
         <?php if (!empty($errors)): ?>
@@ -794,20 +879,48 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <input type="text" id="company_website" name="company_website" value="" tabindex="-1" autocomplete="off">
           </div>
 
-          <!-- 1. Travel Dates -->
+          <!-- 1. Itinerary Length (Days) -->
           <div class="form-group">
-            <label class="form-label" for="travel_dates">
-              <span>1. Travel Dates</span>
+            <label class="form-label" for="itinerary_days">
+              <span>1. Itinerary Length (Number of Days)</span>
               <span class="badge-required">Required</span>
             </label>
-            <span class="form-hint" id="hint_travel_dates">Enter your planned dates and number of days (approximate dates are completely fine).</span>
+            <span class="form-hint" id="hint_itinerary_days">
+              Base 2-day itinerary is <strong>$<?= $standardPriceUsd ?> USD</strong> (<strong>$<?= $discountedPriceUsd ?> USD</strong> with discount code), plus <strong>$<?= $extraDayPriceUsd ?> USD</strong> for each additional day.
+            </span>
+            <select
+              id="itinerary_days"
+              name="itinerary_days"
+              class="form-control<?= isset($fieldErrors['itinerary_days']) ? ' is-invalid' : '' ?>"
+              aria-describedby="hint_itinerary_days<?= isset($fieldErrors['itinerary_days']) ? ' err_itinerary_days' : '' ?>"
+              <?= isset($fieldErrors['itinerary_days']) ? 'aria-invalid="true"' : '' ?>
+              required
+            >
+              <?php foreach ($dayOptions as $dayVal => $meta): ?>
+                <option value="<?= h((string)$dayVal) ?>"<?= $formData['itinerary_days'] === (string)$dayVal ? ' selected' : '' ?>>
+                  <?= h($meta['label']) ?>
+                </option>
+              <?php endforeach; ?>
+            </select>
+            <?php if (isset($fieldErrors['itinerary_days'])): ?>
+              <div class="field-error" id="err_itinerary_days"><?= h($fieldErrors['itinerary_days']) ?></div>
+            <?php endif; ?>
+          </div>
+
+          <!-- 2. Travel Dates -->
+          <div class="form-group">
+            <label class="form-label" for="travel_dates">
+              <span>2. Travel Dates</span>
+              <span class="badge-required">Required</span>
+            </label>
+            <span class="form-hint" id="hint_travel_dates">Enter your planned travel dates (approximate dates or season are completely fine).</span>
             <input
               type="text"
               id="travel_dates"
               name="travel_dates"
               class="form-control<?= isset($fieldErrors['travel_dates']) ? ' is-invalid' : '' ?>"
               value="<?= h($formData['travel_dates']) ?>"
-              placeholder="e.g., May 10–12, 2027 (3 days) or Late October (2 days)"
+              placeholder="e.g., May 10–12, 2027 or Late October"
               maxlength="160"
               enterkeyhint="next"
               aria-describedby="hint_travel_dates<?= isset($fieldErrors['travel_dates']) ? ' err_travel_dates' : '' ?>"
@@ -819,10 +932,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <?php endif; ?>
           </div>
 
-          <!-- 2. Group Size & Ages -->
+          <!-- 3. Group Size & Ages -->
           <div class="form-group">
             <label class="form-label" for="group_info">
-              <span>2. Group Size &amp; Ages</span>
+              <span>3. Group Size &amp; Ages</span>
               <span class="badge-required">Required</span>
             </label>
             <span class="form-hint" id="hint_group_info">Knowing who is traveling helps us tailor walking pace, rest stops, and atmosphere.</span>
@@ -844,10 +957,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <?php endif; ?>
           </div>
 
-          <!-- 3. Must-Visit or Interests -->
+          <!-- 4. Must-Visit or Interests -->
           <div class="form-group">
             <label class="form-label" for="interests">
-              <span>3. Must-Visit or Interests</span>
+              <span>4. Must-Visit or Interests</span>
               <span class="badge-required">Required</span>
             </label>
             <span class="form-hint" id="hint_interests">Share areas you want to explore, themes you love, budget feel (budget / mid-range / luxury), or anything you want to avoid.</span>
@@ -866,10 +979,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <?php endif; ?>
           </div>
 
-          <!-- 4. Dietary Restrictions -->
+          <!-- 5. Dietary Restrictions -->
           <div class="form-group">
             <label class="form-label" for="dietary">
-              <span>4. Dietary Restrictions</span>
+              <span>5. Dietary Restrictions</span>
               <span class="badge-optional">Optional</span>
             </label>
             <span class="form-hint" id="hint_dietary">Allergies, vegetarian/vegan, halal-friendly, no pork, gluten-free, etc.</span>
@@ -886,10 +999,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             >
           </div>
 
-          <!-- 5. Preferred PDF Language -->
+          <!-- 6. Preferred PDF Language -->
           <div class="form-group">
             <label class="form-label" for="pdf_language">
-              <span>5. Preferred PDF Language</span>
+              <span>6. Preferred PDF Language</span>
               <span class="badge-required">Required</span>
             </label>
             <span class="form-hint" id="hint_pdf_language">Choose the language you would like your custom guide PDF written in.</span>
@@ -930,13 +1043,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             </div>
           </div>
 
-          <!-- 6. Email -->
+          <!-- 7. Email -->
           <div class="form-group">
             <label class="form-label" for="email">
-              <span>6. Email</span>
+              <span>7. Email</span>
               <span class="badge-required">Required</span>
             </label>
-            <span class="form-hint" id="hint_email">We will send your receipt confirmation, secure payment URL ($<?= $standardPriceUsd ?> or $<?= $discountedPriceUsd ?>), and final custom PDF to this email address.</span>
+            <span class="form-hint" id="hint_email">We will send your receipt confirmation, secure payment URL, and final custom PDF to this email address.</span>
             <input
               type="email"
               id="email"
@@ -959,15 +1072,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <?php endif; ?>
           </div>
 
-          <!-- 7. Discount Code (Hook Tour Buyer Secret Word) -->
+          <!-- 8. Discount Code (Hook Tour Buyer Secret Word) -->
           <div class="form-group discount-group">
             <label class="form-label" for="discount_code">
-              <span>7. Hook Tour Buyer Discount Code</span>
-              <span class="badge-discount">$<?= $savingsUsd ?> OFF ($<?= $standardPriceUsd ?> &rarr; $<?= $discountedPriceUsd ?>)</span>
+              <span>8. Discount Code (Hook Tour Buyers)</span>
+              <span class="badge-discount">2 Days: $<?= $discountedPriceUsd ?> USD ($<?= $savingsUsd ?> OFF)</span>
               <span class="badge-optional">Optional</span>
             </label>
             <span class="form-hint" id="hint_discount_code">
-              Purchased our $<?= $hookPriceUsd ?> Tour Guide PDF? Enter the <strong>secret code printed on the last page</strong> to receive your custom tour invoice at <strong>$<?= $discountedPriceUsd ?> USD</strong> instead of $<?= $standardPriceUsd ?> USD. Leave blank for standard pricing ($<?= $standardPriceUsd ?> USD).
+              Purchased our $<?= $hookPriceUsd ?> Tour Guide PDF? Enter the <strong>secret code printed on the last page</strong> to get <strong>$<?= $savingsUsd ?> OFF</strong> (2-day itinerary becomes <strong>$<?= $discountedPriceUsd ?> USD</strong> instead of $<?= $standardPriceUsd ?> USD; additional days remain +$<?= $extraDayPriceUsd ?>/day). Leave blank for standard pricing.
             </span>
             <input
               type="text"
@@ -999,12 +1112,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 This service creates tailor-made digital travel itineraries and local guide PDFs (informational content only). We are not a licensed travel agency and do not book, arrange, or guarantee flights, hotels, restaurants, tours, or admission tickets.
               </li>
               <li>
-                <strong>Pricing &amp; Hook Tour Buyer Discount:</strong>
-                The standard price for a Custom Japan Tour PDF is <strong>$<?= $standardPriceUsd ?> USD</strong>. Buyers of our $<?= $hookPriceUsd ?> Tour Guide PDF receive a <strong>$<?= $savingsUsd ?> USD discount ($<?= $discountedPriceUsd ?> USD)</strong> when submitting the valid secret code found on the last page of the guide.
+                <strong>Pricing &amp; Discount Code:</strong>
+                A 2-day Custom Japan Tour PDF is <strong>$<?= $standardPriceUsd ?> USD</strong>, plus <strong>$<?= $extraDayPriceUsd ?> USD for each additional day</strong> (Day 3+). Buyers of our $<?= $hookPriceUsd ?> Tour Guide PDF who enter the valid secret discount code receive <strong>$<?= $savingsUsd ?> OFF</strong> (2-day itinerary for <strong>$<?= $discountedPriceUsd ?> USD</strong>, +$<?= $extraDayPriceUsd ?>/additional day).
               </li>
               <li>
                 <strong>Request &amp; Payment Flow:</strong>
-                Submitting this form does not charge you automatically. After receiving your request, we send a confirmation email together with your secure payment URL ($<?= $standardPriceUsd ?> USD standard, or $<?= $discountedPriceUsd ?> USD with verified code). Production of your custom PDF starts only after payment is confirmed.
+                Submitting this form does not charge you automatically. After receiving your request, we send a confirmation email together with your secure payment URL. Production of your custom PDF starts only after payment is confirmed.
               </li>
               <li>
                 <strong>Cancellation &amp; Refund Policy:</strong>
@@ -1033,7 +1146,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
               required
             >
             <span class="consent-text">
-              I have read and agree to the <strong>Terms &amp; Disclaimer</strong> above, including the pricing ($<?= $standardPriceUsd ?> USD standard / $<?= $discountedPriceUsd ?> USD with valid discount code), that this is a custom PDF guide service (not a booking agency), and that no payment is charged upon submitting this form.
+              I have read and agree to the <strong>Terms &amp; Disclaimer</strong> above, including the pricing ($<?= $standardPriceUsd ?> USD for 2 days / +$<?= $extraDayPriceUsd ?> per extra day / $<?= $discountedPriceUsd ?> base with valid discount code), that this is a custom PDF guide service (not a booking agency), and that no payment is charged upon submitting this form.
             </span>
           </label>
           <?php if (isset($fieldErrors['agree_terms'])): ?>
@@ -1045,7 +1158,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             Submit Custom Tour Request &rarr;
           </button>
           <p class="submit-note">
-            No automatic charge &middot; Confirmation &amp; Payment URL emailed ($<?= $standardPriceUsd ?> / $<?= $discountedPriceUsd ?> with code)
+            No automatic charge &middot; 2 Days $<?= $standardPriceUsd ?> (+$<?= $extraDayPriceUsd ?>/extra day) &middot; $<?= $discountedPriceUsd ?> with Discount Code
           </p>
         </form>
       <?php endif; ?>
@@ -1076,7 +1189,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         toggleOther();
       }
 
-      // Uppercase normalization for discount code on blur (avoid interrupting IME/typing)
+      // Uppercase normalization for discount code on blur
       var codeInput = document.getElementById('discount_code');
       if (codeInput) {
         codeInput.addEventListener('blur', function () {
