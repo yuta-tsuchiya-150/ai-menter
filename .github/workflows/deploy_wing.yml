@@ -59,6 +59,7 @@ jobs:
             -p "${PORT}"
             -i ~/.ssh/wing_deploy_key
             -o StrictHostKeyChecking=no
+            -o LogLevel=ERROR
             -o ConnectTimeout=20
             -o BatchMode=yes
             -o IdentitiesOnly=yes
@@ -69,8 +70,8 @@ jobs:
           echo "[1/3] Ensuring remote directories exist on ${HOST}:${PORT}..."
           if ! SSH_ERR=$(ssh "${SSH_OPTS[@]}" "${USER}@${HOST}" "mkdir -p ${REMOTE_DIR}/custom-request/data" 2>&1); then
             echo "${SSH_ERR}"
-            FIRST_LINE=$(printf '%s' "${SSH_ERR}" | tr '\r\n' ' ' | cut -c1-240)
-            echo "::error::SSH connection failed: ${FIRST_LINE}"
+            LAST_LINE=$(printf '%s\n' "${SSH_ERR}" | tail -n 3 | tr '\r\n' ' ' | cut -c1-240)
+            echo "::error::SSH connection failed: ${LAST_LINE}"
             exit 1
           fi
 
