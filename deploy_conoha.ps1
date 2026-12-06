@@ -2,11 +2,16 @@ $ErrorActionPreference = "Stop"
 
 $Key = Join-Path $HOME ".ssh\conoha_wing.pem"
 if (-not (Test-Path $Key)) {
+    $Key = Join-Path $HOME "Downloads\key-2026-11-09-16-10.pem"
+}
+if (-not (Test-Path $Key)) {
     $Key = "C:\Users\yusuke_tsuchiya\Downloads\key-2026-11-09-16-10.pem"
 }
 
 if (-not (Test-Path $Key)) {
-    Write-Host "[ERROR] SSH key not found: $Key" -ForegroundColor Red
+    Write-Host "[ERROR] ConoHa WING SSH key not found." -ForegroundColor Red
+    Write-Host "Place your key at: $HOME\.ssh\conoha_wing.pem" -ForegroundColor Yellow
+    Write-Host "Or configure GitHub Actions Secret (WING_SSH_KEY) for automatic deployment." -ForegroundColor Yellow
     exit 1
 }
 
@@ -24,6 +29,9 @@ $MkdirCmd = "mkdir -p $RemoteDir/assets/pdf $RemoteDir/tours $RemoteDir/custom-r
 if ($LASTEXITCODE -ne 0) { throw "Failed to create remote directories." }
 
 Write-Host "[2/3] Uploading files to ConoHa WING..." -ForegroundColor Yellow
+& scp -P $SshPort -i $Key -o StrictHostKeyChecking=no "tours-portal/.htaccess" "${SshTarget}:${RemoteDir}/.htaccess"
+if ($LASTEXITCODE -ne 0) { throw "Failed to upload tours-portal/.htaccess" }
+
 & scp -P $SshPort -i $Key -o StrictHostKeyChecking=no "tours-portal/index.html" "${SshTarget}:${RemoteDir}/index.html"
 if ($LASTEXITCODE -ne 0) { throw "Failed to upload index.html" }
 
@@ -64,7 +72,7 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to set remote permissions." }
 
 Write-Host "`n========================================================" -ForegroundColor Green
 Write-Host "  [SUCCESS] Deployment to ConoHa WING completed!" -ForegroundColor Green
-Write-Host "  Portal URL : http://2026091711175w334chu.conohawing.com/tours/" -ForegroundColor Green
-Write-Host "  Request URL: http://2026091711175w334chu.conohawing.com/tours/custom-request/" -ForegroundColor Green
+Write-Host "  Portal URL : https://2026091711175w334chu.conohawing.com/tours/" -ForegroundColor Green
+Write-Host "  Request URL: https://2026091711175w334chu.conohawing.com/tours/custom-request/" -ForegroundColor Green
 Write-Host "========================================================" -ForegroundColor Green
 Start-Sleep -Seconds 2
