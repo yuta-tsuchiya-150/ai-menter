@@ -67,7 +67,12 @@ jobs:
           )
 
           echo "[1/3] Ensuring remote directories exist on ${HOST}:${PORT}..."
-          ssh "${SSH_OPTS[@]}" "${USER}@${HOST}" "mkdir -p ${REMOTE_DIR}/custom-request/data"
+          if ! SSH_ERR=$(ssh "${SSH_OPTS[@]}" "${USER}@${HOST}" "mkdir -p ${REMOTE_DIR}/custom-request/data" 2>&1); then
+            echo "${SSH_ERR}"
+            FIRST_LINE=$(printf '%s' "${SSH_ERR}" | tr '\r\n' ' ' | cut -c1-240)
+            echo "::error::SSH connection failed: ${FIRST_LINE}"
+            exit 1
+          fi
 
           echo "[2/3] Uploading tours-portal/ via tar over SSH (preserving .env and request logs)..."
           tar -C tours-portal \
