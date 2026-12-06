@@ -70,15 +70,20 @@ jobs:
             -o ConnectTimeout=20
           )
 
+          # Install sshpass BEFORE invoking heredoc so apt-get never consumes stdin
+          if [ -z "${VPS_SSH_KEY}" ]; then
+            sudo apt-get update -qq </dev/null
+            sudo apt-get install -y -qq sshpass </dev/null >/dev/null
+            export SSHPASS="${VPS_PASSWORD}"
+          else
+            printf '%s\n' "${VPS_SSH_KEY}" | tr -d '\r' > ~/.ssh/vps_deploy_key
+            chmod 600 ~/.ssh/vps_deploy_key
+          fi
+
           run_on_vps() {
             if [ -n "${VPS_SSH_KEY}" ]; then
-              printf '%s\n' "${VPS_SSH_KEY}" | tr -d '\r' > ~/.ssh/vps_deploy_key
-              chmod 600 ~/.ssh/vps_deploy_key
               ssh "${VPS_SSH_OPTS[@]}" -i ~/.ssh/vps_deploy_key "${V_USER}@${V_HOST}" bash -s
             else
-              sudo apt-get update -qq
-              sudo apt-get install -y -qq sshpass >/dev/null
-              export SSHPASS="${VPS_PASSWORD}"
               sshpass -e ssh "${VPS_SSH_OPTS[@]}" "${V_USER}@${V_HOST}" bash -s
             fi
           }
