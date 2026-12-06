@@ -19,82 +19,114 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Deploy tours-portal to ConoHa WING via SSH
+      - name: Deploy tours-portal to ConoHa WING via ConoHa VPS (Japan IP relay)
         env:
           WING_HOST: ${{ secrets.WING_HOST }}
           WING_PORT: ${{ secrets.WING_PORT }}
           WING_USER: ${{ secrets.WING_USER }}
           WING_REMOTE_DIR: ${{ secrets.WING_REMOTE_DIR }}
           WING_SSH_KEY: ${{ secrets.WING_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
           set -euo pipefail
 
-          HOST="${WING_HOST:-www1211.conoha.ne.jp}"
-          PORT="${WING_PORT:-8022}"
-          USER="${WING_USER:-c6891274}"
-          REMOTE_DIR="${WING_REMOTE_DIR:-~/public_html/2026091711175w334chu.conohawing.com/tours}"
+          W_HOST="${WING_HOST:-www1211.conoha.ne.jp}"
+          W_PORT="${WING_PORT:-8022}"
+          W_USER="${WING_USER:-c6891274}"
+          W_DIR="${WING_REMOTE_DIR:-~/public_html/2026091711175w334chu.conohawing.com/tours}"
+
+          V_HOST="${VPS_HOST:-160.251.210.49}"
+          V_PORT="${VPS_PORT:-2222}"
+          V_USER="${VPS_USER:-root}"
 
           if [ -z "${WING_SSH_KEY}" ]; then
             echo "::error::GitHub Secrets に WING_SSH_KEY が未登録です。"
-            echo "Settings > Secrets and variables > Actions > New repository secret から conoha_wing.pem の中身を登録してください。"
+            exit 1
+          fi
+          if [ -z "${VPS_SSH_KEY}" ] && [ -z "${VPS_PASSWORD}" ]; then
+            echo "::error::日本IP経由デプロイ用の VPS_PASSWORD（または VPS_SSH_KEY）が未登録です。"
             exit 1
           fi
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          # Strip Windows CRLF line endings that break OpenSSH key loading
           printf '%s\n' "${WING_SSH_KEY}" | tr -d '\r' > ~/.ssh/wing_deploy_key
           chmod 600 ~/.ssh/wing_deploy_key
 
           if ! ssh-keygen -y -f ~/.ssh/wing_deploy_key >/dev/null 2>&1; then
-            echo "::error::WING_SSH_KEY の形式が正しくないか、パスフレーズ付き鍵の可能性があります。PEM全文（BEGIN〜END）を確認してください。"
+            echo "::error::WING_SSH_KEY の形式が不正、またはパスフレーズ付き鍵です。"
             exit 1
           fi
 
-          # Enable ssh-rsa compatibility for ConoHa WING OpenSSH on Ubuntu 24.04 runners
-          SSH_OPTS=(
-            -p "${PORT}"
-            -i ~/.ssh/wing_deploy_key
+          WING_KEY_B64=$(base64 -w 0 ~/.ssh/wing_deploy_key)
+
+          VPS_SSH_OPTS=(
+            -p "${V_PORT}"
             -o StrictHostKeyChecking=no
-            -o LogLevel=ERROR
             -o ConnectTimeout=20
-            -o BatchMode=yes
-            -o IdentitiesOnly=yes
-            -o PubkeyAcceptedAlgorithms=+ssh-rsa
-            -o HostKeyAlgorithms=+ssh-rsa
           )
 
-          echo "[1/3] Ensuring remote directories exist on ${HOST}:${PORT}..."
-          if ! SSH_ERR=$(ssh "${SSH_OPTS[@]}" "${USER}@${HOST}" "mkdir -p ${REMOTE_DIR}/custom-request/data" 2>&1); then
-            echo "${SSH_ERR}"
-            LAST_LINE=$(printf '%s\n' "${SSH_ERR}" | tail -n 3 | tr '\r\n' ' ' | cut -c1-240)
-            echo "::error::SSH connection failed: ${LAST_LINE}"
+          run_on_vps() {
+            if [ -n "${VPS_SSH_KEY}" ]; then
+              printf '%s\n' "${VPS_SSH_KEY}" | tr -d '\r' > ~/.ssh/vps_deploy_key
+              chmod 600 ~/.ssh/vps_deploy_key
+              ssh "${VPS_SSH_OPTS[@]}" -i ~/.ssh/vps_deploy_key "${V_USER}@${V_HOST}" bash -s
+            else
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq sshpass >/dev/null
+              export SSHPASS="${VPS_PASSWORD}"
+              sshpass -e ssh "${VPS_SSH_OPTS[@]}" "${V_USER}@${V_HOST}" bash -s
+            fi
+          }
+
+          echo "Relaying ConoHa WING deployment via Japanese ConoHa VPS (${V_HOST})..."
+          run_on_vps <<EOF
+          set -euo pipefail
+          TMPKEY=\$(mktemp /tmp/wing_key.XXXXXX)
+          trap 'rm -f "\${TMPKEY}"' EXIT
+          chmod 600 "\${TMPKEY}"
+          printf '%s' '${WING_KEY_B64}' | base64 -d > "\${TMPKEY}"
+
+          if [ -d /root/ai-menter/.git ]; then
+            git -C /root/ai-menter fetch origin
+            git -C /root/ai-menter reset --hard origin/main
+          else
+            git clone https://github.com/yuta-tsuchiya-150/ai-menter.git /root/ai-menter
+          fi
+
+          W_OPTS="-p ${W_PORT} -i \${TMPKEY} -o StrictHostKeyChecking=no -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 -o PubkeyAcceptedAlgorithms=+ssh-rsa -o HostKeyAlgorithms=+ssh-rsa"
+
+          echo "[1/3] Creating remote directories on ConoHa WING (${W_HOST}:${W_PORT})..."
+          if ! ERR_OUT=\$(ssh \${W_OPTS} "${W_USER}@${W_HOST}" "mkdir -p ${W_DIR}/custom-request/data" 2>&1); then
+            echo "\${ERR_OUT}"
+            CLEAN_ERR=\$(printf '%s\n' "\${ERR_OUT}" | grep -v '^Warning:' | grep -v '^\*\*' | tr '\r\n' ' ' | cut -c1-240)
+            echo "::error::ConoHa WING SSH failed from Japan VPS: \${CLEAN_ERR}"
             exit 1
           fi
 
-          echo "[2/3] Uploading tours-portal/ via tar over SSH (preserving .env and request logs)..."
-          tar -C tours-portal \
+          echo "[2/3] Uploading tours-portal/ to ConoHa WING (preserving .env and request logs)..."
+          tar -C /root/ai-menter/tours-portal \
             --exclude='.env' \
             --exclude='custom-request/.env' \
             --exclude='custom-request/data/*.jsonl' \
             --exclude='custom-request/data/*.csv' \
             --exclude='custom-request/data/*.log' \
-            -czf - . | ssh "${SSH_OPTS[@]}" "${USER}@${HOST}" "tar -xzf - -C ${REMOTE_DIR}"
+            -czf - . | ssh \${W_OPTS} "${W_USER}@${W_HOST}" "tar -xzf - -C ${W_DIR}"
 
-          echo "[3/3] Updating permissions and running PHP syntax check..."
-          ssh "${SSH_OPTS[@]}" "${USER}@${HOST}" "
+          echo "[3/3] Setting permissions and running PHP syntax check..."
+          ssh \${W_OPTS} "${W_USER}@${W_HOST}" "
             set -e
-            chmod -R 755 ${REMOTE_DIR}
-            chmod 705 ${REMOTE_DIR}/custom-request/data
+            chmod -R 755 ${W_DIR}
+            chmod 705 ${W_DIR}/custom-request/data
             if command -v php >/dev/null 2>&1; then
-              php -l ${REMOTE_DIR}/custom-request/config.php
-              php -l ${REMOTE_DIR}/custom-request/index.php
-            else
-              echo 'php CLI not in PATH; skipped php -l'
+              php -l ${W_DIR}/custom-request/config.php
+              php -l ${W_DIR}/custom-request/index.php
             fi
           "
 
-          echo "✅ ConoHa WING deployment succeeded!"
+          echo "✅ ConoHa WING deployment succeeded via Japan VPS relay!"
+          EOF
