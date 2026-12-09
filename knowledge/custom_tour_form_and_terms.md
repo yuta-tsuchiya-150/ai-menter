@@ -181,3 +181,6 @@ GAS_SECRET_TOKEN=<YOUR_SECRET_TOKEN>
   - `token`, `submitted_at`（`YYYY/MM/DD HH:MM:SS` JST）, `travel_dates`, `group_size_ages`, `must_visit_interests`, `dietary_restrictions`, `preferred_language`, `email`, `ref`（URLパラメータ `?ref=...` を hidden input で保持、未指定時は `""`）。
 - GAS 側の通信障害やエラー時も、既存の「管理者通知メール」「お客様自動返信メール」「`data/requests.jsonl` / `requests.csv` 保存」は必ず継続し、連携結果（`gas_sent` / `gas_http_code` / `gas_error`）をログおよび管理者通知メール上部へ記録する。
 - 秘密情報保護：`.gitignore`（`tours-portal/custom-request/.env`）、`.htaccess`（`.env` 直接アクセス拒否）、`deploy_wing.yml`（`tar --exclude='custom-request/.env'`）の3重ガードで Git 漏洩およびデプロイ時の上書きを防止。
+- **検証済みポイント（2026-12-09）**:
+  - GAS 側の `SECRET_TOKEN` は数字のみの場合でも必ず半角クォート付きの文字列（例：`const SECRET_TOKEN = '...';`）にする必要がある（数値リテラルだと JSON 文字列との `!==` 比較で `Unauthorized` になる）。
+  - GAS コード修正後は「保存」だけでなく「デプロイ → デプロイを管理 → 編集 → 新バージョン → デプロイ」を行うことで URL を変えずに反映できる。本番にて管理者メール・自動返信メール・スプレッドシート追記（`?ref=shibuya_pdf` 含む）すべて正常動作を確認済み。
