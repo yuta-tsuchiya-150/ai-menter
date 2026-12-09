@@ -243,7 +243,7 @@ function smtp_read_response($fp): array
 }
 
 /**
- * Send raw RFC 5322 email via authenticated SSL SMTP (ConoHa WING port 465)
+ * Send raw RFC 5322 email via authenticated SMTP (supports port 465 SSL and port 587 STARTTLS)
  *
  * @return array{ok: bool, error: string}
  */
@@ -256,12 +256,19 @@ function send_via_smtp(
     string $to,
     string $rawMessage
 ): array {
-    $transport = ($port === 465 ? 'ssl://' : '') . $host;
+    $transport = ($port === 465 ? 'ssl://' : 'tcp://') . $host . ':' . $port;
     $errno     = 0;
     $errstr    = '';
-    $fp        = @fsockopen($transport, $port, $errno, $errstr, 15);
+    $context   = stream_context_create([
+        'ssl' => [
+            'verify_peer'      => true,
+            'verify_peer_name' => true,
+            'allow_self_signed'=> false,
+        ],
+    ]);
+    $fp = @stream_socket_client($transport, $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $context);
     if ($fp === false) {
-        return ['ok' => false, 'error' => 'SMTP connect failed: ' . $errstr . ' (' . $errno . ')'];
+        return ['ok' => false, 'error' => 'SMTP connect failed (' . $host . ':' . $port . '): ' . $errstr . ' (' . $errno . ')'];
     }
     stream_set_timeout($fp, 15);
 
@@ -281,8 +288,39 @@ function send_via_smtp(
     };
 
     $domain = sanitize_header_value((string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
-    $steps  = [
-        ['EHLO ' . ($domain !== '' ? $domain : 'localhost'), [250]],
+    $helo   = 'EHLO ' . ($domain !== '' ? $domain : 'localhost');
+
+    $r = $sendCmd($helo, [250]);
+    if (!$r['ok']) {
+        @fwrite($fp, "QUIT\r\n");
+        fclose($fp);
+        return ['ok' => false, 'error' => 'SMTP EHLO error: ' . $r['error']];
+    }
+
+    // Upgrade to TLS when using port 587 (STARTTLS)
+    if ($port === 587) {
+        $tlsRes = $sendCmd('STARTTLS', [220]);
+        if (!$tlsRes['ok']) {
+            @fwrite($fp, "QUIT\r\n");
+            fclose($fp);
+            return ['ok' => false, 'error' => 'SMTP STARTTLS error: ' . $tlsRes['error']];
+        }
+        $cryptoMethod = defined('STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT')
+            ? STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') ? STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT : 0)
+            : STREAM_CRYPTO_METHOD_TLS_CLIENT;
+        if (!@stream_socket_enable_crypto($fp, true, $cryptoMethod)) {
+            fclose($fp);
+            return ['ok' => false, 'error' => 'SMTP TLS handshake failed on port 587'];
+        }
+        $r2 = $sendCmd($helo, [250]);
+        if (!$r2['ok']) {
+            @fwrite($fp, "QUIT\r\n");
+            fclose($fp);
+            return ['ok' => false, 'error' => 'SMTP post-TLS EHLO error: ' . $r2['error']];
+        }
+    }
+
+    $steps = [
         ['AUTH LOGIN', [334]],
         [base64_encode($user), [334]],
         [base64_encode($pass), [235]],
@@ -391,9 +429,13 @@ function send_utf8_mail(
         $smtpError = $smtpRes['error'];
     }
 
-    // 2. Fallback: native Linux mail() using LF (\n) only and letting local MTA add Date/Message-ID cleanly
+    // 2. Fallback: native Linux mail() using LF (\n) only and a safe non-freemail From address (never spoof @gmail.com!)
+    $fallbackFrom = $fromAddress;
+    if (preg_match('/@(gmail\.com|googlemail\.com|yahoo\.co\.jp|yahoo\.com|icloud\.com|outlook\.com|hotmail\.com)$/i', $fallbackFrom)) {
+        $fallbackFrom = 'noreply@2026091711175w334chu.conohawing.com';
+    }
     $mailHeaders = [
-        'From: ' . $encodedFromName . ' <' . $fromAddress . '>',
+        'From: ' . $encodedFromName . ' <' . $fallbackFrom . '>',
         'Reply-To: ' . $replyTo,
         'MIME-Version: 1.0',
         'Content-Type: text/plain; charset=UTF-8',
@@ -402,8 +444,8 @@ function send_utf8_mail(
     ];
     $headerStr   = implode("\n", $mailHeaders);
     $mailBody    = chunk_split(base64_encode($normalizedBody), 76, "\n");
-    $extraParams = filter_var($fromAddress, FILTER_VALIDATE_EMAIL)
-        ? '-f ' . escapeshellarg($fromAddress)
+    $extraParams = filter_var($fallbackFrom, FILTER_VALIDATE_EMAIL)
+        ? '-f ' . escapeshellarg($fallbackFrom)
         : '';
 
     error_clear_last();
@@ -681,7 +723,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         usleep(500000);
 
         $userMailStatusJa = $userMailSent
-            ? '送信成功（方式: ' . $userMailRes['method'] . ' / 宛先: ' . $formData['email'] . '）'
+            ? '送信成功（方式: ' . $userMailRes['method'] . ' / 宛先: ' . $formData['email'] . ($userMailRes['error'] !== '' ? ' / SMTP警告: ' . $userMailRes['error'] : '') . '）'
             : '送信失敗（方式: ' . $userMailRes['method'] . ' / 理由: ' . $userMailRes['error'] . '）';
 
         // --- 2. Admin notification email (includes customer auto-reply status + ready-to-reply template) ---
