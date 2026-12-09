@@ -831,6 +831,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             'mail_user_sent'     => $userMailSent,
             'mail_user_method'   => $userMailRes['method'],
             'mail_user_error'    => $userMailRes['error'],
+            'env_loaded'         => !empty($config['env_loaded']),
+            'smtp_configured'    => (trim((string)($config['smtp_host'] ?? '')) !== '' && trim((string)($config['smtp_user'] ?? '')) !== '' && trim((string)($config['smtp_password'] ?? '')) !== ''),
             'ip_address'         => $ipAddress,
             'user_agent'         => $userAgent,
         ];

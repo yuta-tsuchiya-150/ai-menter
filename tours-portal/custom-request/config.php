@@ -28,7 +28,11 @@ if (!function_exists('ctr_load_env')) {
             return $values;
         }
 
-        foreach ($lines as $line) {
+        foreach ($lines as $idx => $line) {
+            if ($idx === 0) {
+                // Strip UTF-8 BOM if saved by Windows/web editors
+                $line = preg_replace('/^\xEF\xBB\xBF/', '', $line) ?? $line;
+            }
             $trimmed = trim($line);
             if ($trimmed === '' || substr($trimmed, 0, 1) === '#') {
                 continue;
@@ -91,6 +95,7 @@ return [
     'mail_reply_to'     => $getSetting('MAIL_REPLY_TO', 't1738315@gmail.com'),
 
     // 任意: ConoHa WING 認証付き SMTP 設定（設定すると PHP mail() より高い到達率で送信）
+    'env_loaded'        => !empty($envValues),
     'smtp_host'         => $getSetting('SMTP_HOST', ''),
     'smtp_port'         => (int)$getSetting('SMTP_PORT', '465'),
     'smtp_user'         => $getSetting('SMTP_USER', ''),
