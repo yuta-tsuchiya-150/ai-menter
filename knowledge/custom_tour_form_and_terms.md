@@ -1,6 +1,6 @@
 # カスタムツアー作成リクエストフォーム 料金・割引コード・PDF最終ページ用素材・運用手順書
 
-**最終更新日**: 2026-12-06  
+**最終更新日**: 2026-12-09  
 **対象ディレクトリ**: [`tours-portal/custom-request/`](../tours-portal/custom-request/)  
 **自動デプロイ**: [`.github/workflows/deploy_wing.yml`](../.github/workflows/deploy_wing.yml)（`tours-portal/` 変更プッシュ時に ConoHa WING へ自動同期＋`php -l` 構文チェック）  
 **手動デプロイ**: [`deploy_conoha.bat`](../deploy_conoha.bat) / [`deploy_conoha.ps1`](../deploy_conoha.ps1)
@@ -105,9 +105,15 @@ TERMS & DISCLAIMER (IMPORTANT)
 
 ```dotenv
 ADMIN_EMAIL=t1738315@gmail.com
-MAIL_FROM_ADDRESS=noreply@2026091711175w334chu.conohawing.com
+MAIL_FROM_ADDRESS=t1738315@gmail.com
 MAIL_FROM_NAME=Japan Custom Tour Concierge
 MAIL_REPLY_TO=t1738315@gmail.com
+
+# 本番検証済み SMTP 設定（Google 正規 SMTP 経由で SPF/DKIM/DMARC すべて合格）
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_USER=t1738315@gmail.com
+SMTP_PASSWORD=<16文字のGoogleアプリパスワード（スペースなし）>
 
 HOOK_TOUR_PRICE_USD=5
 STANDARD_PRICE_USD=35
@@ -136,4 +142,30 @@ PAYMENT_URL_DISCOUNTED=
 2. **割引コード一致テスト**: 割引コード欄に `SHIBUYA5`（小文字 `shibuya5` でも可）を入れて送信 → 完了画面に **`$30 USD ($5 OFF Applied!)`** と表示され、管理者メール件名に `[$30 割引適用 / Code: SHIBUYA5]` が付くこと。
 3. **割引コード不一致テスト**: 誤ったコード（例：`WRONG123`）を入れて送信 → エラーメッセージが表示され、意図せず `$35` で通ってしまうのを防ぐこと。
 4. **割引コード未入力テスト**: 空欄のまま送信 → **`$35 USD`** として受付され、管理者メール件名に `[$35 通常]` と返信テンプレートが付くこと。
-5. **ログ記録**: `data/requests.jsonl` / `data/requests.csv` に `invoice_amount_usd`・`discount_applied`・`discount_code` が保存されていること。
+5. **ログ記録**: `data/requests.jsonl` / `data/requests.csv` に `invoice_amount_usd`・`discount_applied`・`discount_code`・`mail_admin_method: "smtp"`・`mail_user_method: "smtp"` が保存されていること。
+
+---
+
+## 5. トラブルシューティング・運用知見（2026-12-09 検証記録）
+
+### 1. メール到達性（ConoHa WING 初期ドメイン vs Gmail SMTP）
+- **事象**:
+  - PHP 標準の `mb_send_mail()` では `MIME-Version` / `Content-Transfer-Encoding` が重複付与され、Gmail 宛てのお客様自動返信が届かないケースがあった。
+  - ConoHa WING の初期ドメイン（`*.conohawing.com`）は DKIM / DMARC が未設定のため、`mail1061.conoha.ne.jp:465` 経由で送信受付（`250 OK`）されても Gmail 側で配送ブロック／隔離される現象が発生した。
+- **対処・結論**:
+  - `tours-portal/custom-request/index.php` に SSL（465）/ STARTTLS（587）対応のネイティブ SMTP 送信（`send_via_smtp()`）とクリーンな LF-only `mail()` フォールバックを実装し、`.env` の UTF-8 BOM 除去も追加した。
+  - ConoHa WING 上の `.env` に **`smtp.gmail.com:465` + Google アプリパスワード** を設定したところ、ConoHa WING から `smtp.gmail.com:465` への疎通が正常に通り、管理者宛（`t1738315@gmail.com`）・お客様宛（外部 Gmail）の両方が `method: "smtp"` で確実に届くことを確認済み。
+  - 将来的に独自ドメインへ移行する際は、ConoHa WING 側で SPF / DKIM / DMARC を有効化した上で独自ドメインの SMTP へ切替可能。
+
+### 2. ハニーポットの Chrome 自動入力誤判定
+- **事象**:
+  - テキスト型隠し項目 `<input type="text" name="company_website" autocomplete="off">` に対し、Chrome のオートフィルが自動で値を入力してしまい、正規の送信がスパムトラップ（`is_spam_trap: true` / 受付IDに `-XXXX` なし / メール送信＆ログ保存スキップ）に誤判定された。
+- **対処**:
+  - ブラウザの自動入力が絶対に反応しない **チェックボックス型ハニーポット（`<input type="checkbox" name="ctr_hp_opt" value="1">`）** に変更し、再発を根絶した（コミット `981deed`）。
+
+### 3. ConoHa WING 自動デプロイ（海外IP制限回避）
+- **事象**: GitHub Actions（米国ランナー）から ConoHa WING への直接 SSH は海外IP制限により `exit 255` で拒否される。
+- **対処**: `.github/workflows/deploy_wing.yml` で日本の ConoHa VPS（`160.251.210.49`）を中継し、`tar` over SSH で `.env` と `data/*.jsonl` を保護しつつデプロイ＋`php -l` 構文チェック＋HTTPS 疎通確認を自動実行する構成に変更済み。
+
+### 4. お客様自動返信メール文面の調整
+- 要望に基づき、お客様自動返信メールの `IMPORTANT REMINDER` から料金説明行・サービス形態説明行・返信による詳細更新案内行を削除済み。
