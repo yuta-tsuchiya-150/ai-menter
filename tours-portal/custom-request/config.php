@@ -90,6 +90,12 @@ return [
     // 自動返信メールに対する返信先
     'mail_reply_to'     => $getSetting('MAIL_REPLY_TO', 't1738315@gmail.com'),
 
+    // 任意: ConoHa WING 認証付き SMTP 設定（設定すると PHP mail() より高い到達率で送信）
+    'smtp_host'         => $getSetting('SMTP_HOST', ''),
+    'smtp_port'         => (int)$getSetting('SMTP_PORT', '465'),
+    'smtp_user'         => $getSetting('SMTP_USER', ''),
+    'smtp_password'     => $getSetting('SMTP_PASSWORD', ''),
+
     // ブランド名
     'brand_name'        => $getSetting('BRAND_NAME', 'Japan Inbound Tour Guides'),
 

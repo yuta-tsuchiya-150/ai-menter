@@ -219,7 +219,107 @@ function save_request_log(array $record, string $dataDir): bool
 }
 
 /**
- * Send UTF-8 plain text email safely on ConoHa WING
+ * Read a full (possibly multi-line) SMTP response
+ *
+ * @param resource $fp
+ * @return array{code: int, text: string}
+ */
+function smtp_read_response($fp): array
+{
+    $response = '';
+    $code     = 0;
+    while (!feof($fp)) {
+        $line = fgets($fp, 515);
+        if ($line === false) {
+            break;
+        }
+        $response .= $line;
+        if (strlen($line) >= 4 && $line[3] === ' ') {
+            $code = (int)substr($line, 0, 3);
+            break;
+        }
+    }
+    return ['code' => $code, 'text' => trim($response)];
+}
+
+/**
+ * Send raw RFC 5322 email via authenticated SSL SMTP (ConoHa WING port 465)
+ *
+ * @return array{ok: bool, error: string}
+ */
+function send_via_smtp(
+    string $host,
+    int $port,
+    string $user,
+    string $pass,
+    string $fromAddress,
+    string $to,
+    string $rawMessage
+): array {
+    $transport = ($port === 465 ? 'ssl://' : '') . $host;
+    $errno     = 0;
+    $errstr    = '';
+    $fp        = @fsockopen($transport, $port, $errno, $errstr, 15);
+    if ($fp === false) {
+        return ['ok' => false, 'error' => 'SMTP connect failed: ' . $errstr . ' (' . $errno . ')'];
+    }
+    stream_set_timeout($fp, 15);
+
+    $greet = smtp_read_response($fp);
+    if ($greet['code'] !== 220) {
+        fclose($fp);
+        return ['ok' => false, 'error' => 'SMTP greeting error: ' . $greet['text']];
+    }
+
+    $sendCmd = static function (string $cmd, array $expectedCodes) use ($fp): array {
+        fwrite($fp, $cmd . "\r\n");
+        $res = smtp_read_response($fp);
+        return [
+            'ok'    => in_array($res['code'], $expectedCodes, true),
+            'error' => $res['text'],
+        ];
+    };
+
+    $domain = sanitize_header_value((string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
+    $steps  = [
+        ['EHLO ' . ($domain !== '' ? $domain : 'localhost'), [250]],
+        ['AUTH LOGIN', [334]],
+        [base64_encode($user), [334]],
+        [base64_encode($pass), [235]],
+        ['MAIL FROM:<' . $fromAddress . '>', [250]],
+        ['RCPT TO:<' . $to . '>', [250, 251]],
+        ['DATA', [354]],
+    ];
+
+    foreach ($steps as $step) {
+        $r = $sendCmd($step[0], $step[1]);
+        if (!$r['ok']) {
+            @fwrite($fp, "QUIT\r\n");
+            fclose($fp);
+            return ['ok' => false, 'error' => 'SMTP error (' . substr($step[0], 0, 12) . '): ' . $r['error']];
+        }
+    }
+
+    // RFC 5321 dot-stuffing
+    $stuffed = preg_replace('/^\./m', '..', str_replace(["\r\n", "\r"], "\n", $rawMessage));
+    $stuffed = str_replace("\n", "\r\n", (string)$stuffed);
+    fwrite($fp, $stuffed . "\r\n.\r\n");
+    $dataRes = smtp_read_response($fp);
+
+    @fwrite($fp, "QUIT\r\n");
+    fclose($fp);
+
+    if ($dataRes['code'] !== 250) {
+        return ['ok' => false, 'error' => 'SMTP DATA rejected: ' . $dataRes['text']];
+    }
+    return ['ok' => true, 'error' => ''];
+}
+
+/**
+ * Send clean RFC 5322 UTF-8 plain text email (SMTP if configured, otherwise clean mail() without duplicate MIME headers)
+ *
+ * @param array<string, mixed> $config
+ * @return array{ok: bool, method: string, error: string}
  */
 function send_utf8_mail(
     string $to,
@@ -227,8 +327,9 @@ function send_utf8_mail(
     string $body,
     string $fromAddress,
     string $fromName,
-    string $replyTo
-): bool {
+    string $replyTo,
+    array $config = []
+): array {
     $to          = sanitize_header_value($to);
     $fromAddress = sanitize_header_value($fromAddress);
     $fromName    = sanitize_header_value($fromName);
@@ -236,40 +337,88 @@ function send_utf8_mail(
     $subject     = sanitize_header_value($subject);
 
     if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
-        return false;
+        return ['ok' => false, 'method' => 'none', 'error' => 'Invalid recipient email address'];
     }
 
-    if (function_exists('mb_language')) {
-        mb_language('uni');
-    }
     if (function_exists('mb_internal_encoding')) {
         mb_internal_encoding('UTF-8');
     }
 
-    $encodedFromName = function_exists('mb_encode_mimeheader')
-        ? mb_encode_mimeheader($fromName, 'UTF-8', 'B', "\r\n")
-        : $fromName;
+    $encodedFromName = preg_match('/[^\x20-\x7E]/', $fromName)
+        ? '=?UTF-8?B?' . base64_encode($fromName) . '?='
+        : '"' . str_replace('"', '', $fromName) . '"';
 
-    $headers = [
-        'MIME-Version: 1.0',
+    $encodedSubject = preg_match('/[^\x20-\x7E]/', $subject)
+        ? '=?UTF-8?B?' . base64_encode($subject) . '?='
+        : $subject;
+
+    $fromDomain = 'conohawing.com';
+    $atPos      = strrpos($fromAddress, '@');
+    if ($atPos !== false) {
+        $fromDomain = substr($fromAddress, $atPos + 1);
+    }
+    $messageId = '<' . date('YmdHis') . '.' . bin2hex(random_bytes(6)) . '@' . $fromDomain . '>';
+
+    $normalizedBody = str_replace(["\r\n", "\r"], "\n", $body);
+    $encodedBody    = chunk_split(base64_encode($normalizedBody), 76, "\r\n");
+
+    $commonHeaders = [
+        'Date: ' . date(DATE_RFC2822),
+        'Message-ID: ' . $messageId,
         'From: ' . $encodedFromName . ' <' . $fromAddress . '>',
         'Reply-To: ' . $replyTo,
+        'MIME-Version: 1.0',
         'Content-Type: text/plain; charset=UTF-8',
-        'Content-Transfer-Encoding: 8bit',
+        'Content-Transfer-Encoding: base64',
         'X-Mailer: PHP/' . phpversion(),
     ];
 
-    $headerStr = implode("\r\n", $headers);
+    // 1. Prefer authenticated SMTP if configured in .env
+    $smtpHost = trim((string)($config['smtp_host'] ?? ''));
+    $smtpPort = (int)($config['smtp_port'] ?? 465);
+    $smtpUser = trim((string)($config['smtp_user'] ?? ''));
+    $smtpPass = trim((string)($config['smtp_password'] ?? ''));
 
-    // Set envelope sender (-f) when valid for improved deliverability on shared hosting
+    $smtpError = '';
+    if ($smtpHost !== '' && $smtpUser !== '' && $smtpPass !== '') {
+        $smtpFrom     = filter_var($smtpUser, FILTER_VALIDATE_EMAIL) ? $smtpUser : $fromAddress;
+        $smtpHeaders  = [
+            'Date: ' . date(DATE_RFC2822),
+            'Message-ID: ' . $messageId,
+            'To: ' . $to,
+            'Subject: ' . $encodedSubject,
+            'From: ' . $encodedFromName . ' <' . $smtpFrom . '>',
+            'Reply-To: ' . $replyTo,
+            'MIME-Version: 1.0',
+            'Content-Type: text/plain; charset=UTF-8',
+            'Content-Transfer-Encoding: base64',
+            'X-Mailer: PHP/' . phpversion(),
+        ];
+        $rawMsg  = implode("\r\n", $smtpHeaders) . "\r\n\r\n" . $encodedBody;
+        $smtpRes = send_via_smtp($smtpHost, $smtpPort, $smtpUser, $smtpPass, $smtpFrom, $to, $rawMsg);
+        if ($smtpRes['ok']) {
+            return ['ok' => true, 'method' => 'smtp', 'error' => ''];
+        }
+        $smtpError = $smtpRes['error'];
+    }
+
+    // 2. Fallback: native mail() with single RFC 5322 headers (avoids mb_send_mail duplicate MIME headers!)
+    $headerStr   = implode("\r\n", $commonHeaders);
     $extraParams = filter_var($fromAddress, FILTER_VALIDATE_EMAIL)
         ? '-f ' . escapeshellarg($fromAddress)
         : '';
 
-    if (function_exists('mb_send_mail')) {
-        return @mb_send_mail($to, $subject, $body, $headerStr, $extraParams);
+    error_clear_last();
+    $sent = @mail($to, $encodedSubject, $encodedBody, $headerStr, $extraParams);
+    if ($sent) {
+        return ['ok' => true, 'method' => 'mail', 'error' => $smtpError];
     }
-    return @mail($to, $subject, $body, $headerStr, $extraParams);
+    $lastErr = error_get_last();
+    $errMsg  = is_array($lastErr) ? (string)($lastErr['message'] ?? 'mail() returned false') : 'mail() returned false';
+    if ($smtpError !== '') {
+        $errMsg = $smtpError . ' | mail() fallback: ' . $errMsg;
+    }
+    return ['ok' => false, 'method' => 'mail', 'error' => $errMsg];
 }
 
 // Optional prefill of discount code via ?code=... (e.g., from hook tour PDF link)
@@ -455,87 +604,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             ? '[' . $invoiceDisplay . ' / ' . $daysDisplayEn . ' / 割引: ' . $formData['discount_code'] . ']'
             : '[' . $invoiceDisplay . ' / ' . $daysDisplayEn . ' / 通常]';
 
-        // --- Admin notification email (includes ready-to-reply receipt + payment URL template) ---
-        $adminSubject = '[Custom Tour Request] ' . $subjectTag . ' ' . $requestId . ' (' . $resolvedLanguage . ')';
-
-        $paymentUrlForTemplate = $paymentUrl !== ''
-            ? $paymentUrl
-            : '[ここに ' . $invoiceDisplay . ' 用の決済用URL / 請求書URL を貼り付け]';
-
-        $autoSentNote = $paymentUrl !== ''
-            ? '※ .env に決済用URLが設定されているため、自動返信メールに決済用URLを同梱送信済みです。'
-            : '※ 決済用URLは未自動送信です。内容確認後、下記の返信テンプレートに ' . $invoiceDisplay . ' の決済用URLを貼ってそのまま返信してください。';
-
-        $adminBody = implode("\n", [
-            '新しいカスタムツアー作成リクエストを受信しました。',
-            '====================================================',
-            '受付ID (Request ID)  : ' . $requestId,
-            '受信日時 (Timestamp) : ' . $submittedAt,
-            '行程日数 (Length)    : ' . $daysDisplayJa,
-            '請求金額 (Invoice)   : ' . $priceSummaryJa,
-            '====================================================',
-            $autoSentNote,
-            '',
-            '1. Itinerary Length & Travel Dates (希望日数・旅行日程):',
-            $daysDisplayEn . ' / ' . $formData['travel_dates'],
-            '',
-            '2. Group Size & Ages (参加人数・年齢層):',
-            $formData['group_info'],
-            '',
-            '3. Must-Visit or Interests (行きたい場所・興味・避けたいこと):',
-            $formData['interests'],
-            '',
-            '4. Dietary Restrictions (食事制限・NG食材):',
-            $dietaryDisplay,
-            '',
-            '5. Preferred PDF Language (希望PDF言語):',
-            $resolvedLanguage,
-            '',
-            '6. Customer Email (返信先メール):',
-            $formData['email'],
-            '',
-            '7. Discount Code (フックツアー合言葉):',
-            $discountApplied
-                ? $formData['discount_code'] . ' (VERIFIED -> Base $' . $discountedPriceUsd . ' USD)'
-                : 'None (Standard -> Base $' . $standardPriceUsd . ' USD)',
-            '',
-            '====================================================',
-            '▼ お客様への「受領連絡＋決済用URL送付」返信テンプレート',
-            '（このメールにそのまま返信して以下をコピペ・URL差し替えで送信できます）',
-            '====================================================',
-            'Subject: Re: Your Custom Japan Tour Request & Payment Link (' . $requestId . ')',
-            '',
-            'Hello,',
-            '',
-            'Thank you for your Custom Japan Tour PDF request (' . $requestId . ')!',
-            'We have reviewed your ' . $daysDisplayEn . ' travel details and would be delighted to create your custom guide in ' . $resolvedLanguage . '.',
-            '',
-            'Invoice Amount: ' . $priceSummaryEn,
-            'Secure Payment Link (' . $invoiceDisplay . '):',
-            $paymentUrlForTemplate,
-            '',
-            'Once your payment is confirmed, we will begin crafting your bespoke PDF guide and deliver it to this email address.',
-            '',
-            'Warm regards,',
-            $config['brand_name'],
-            '',
-            '----------------------------------------------------',
-            'Terms & Disclaimer Agreed : YES',
-            'Client IP                 : ' . $ipAddress,
-            'User-Agent                : ' . $userAgent,
-            '----------------------------------------------------',
-        ]);
-
-        $adminMailSent = send_utf8_mail(
-            $config['admin_email'],
-            $adminSubject,
-            $adminBody,
-            $config['mail_from_address'],
-            $config['mail_from_name'],
-            $formData['email']
-        );
-
-        // --- Auto-reply email to requester ---
+        // --- 1. Auto-reply email to requester (send first so delivery status can be reported to admin) ---
         $userSubject = $paymentUrl !== ''
             ? 'Request Received & Payment Link (' . $invoiceDisplay . ') - ' . $requestId
             : 'We received your Custom Japan Tour Request (' . $invoiceDisplay . ') - ' . $requestId;
@@ -606,14 +675,103 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $config['brand_name'],
         ]));
 
-        $userMailSent = send_utf8_mail(
+        $userMailRes  = send_utf8_mail(
             $formData['email'],
             $userSubject,
             $userBody,
             $config['mail_from_address'],
             $config['mail_from_name'],
-            $config['mail_reply_to']
+            $config['mail_reply_to'],
+            $config
         );
+        $userMailSent = $userMailRes['ok'];
+
+        $userMailStatusJa = $userMailSent
+            ? '送信成功（方式: ' . $userMailRes['method'] . ' / 宛先: ' . $formData['email'] . '）'
+            : '送信失敗（方式: ' . $userMailRes['method'] . ' / 理由: ' . $userMailRes['error'] . '）';
+
+        // --- 2. Admin notification email (includes customer auto-reply status + ready-to-reply template) ---
+        $adminSubject = '[Custom Tour Request] ' . $subjectTag . ' ' . $requestId . ' (' . $resolvedLanguage . ')';
+
+        $paymentUrlForTemplate = $paymentUrl !== ''
+            ? $paymentUrl
+            : '[ここに ' . $invoiceDisplay . ' 用の決済用URL / 請求書URL を貼り付け]';
+
+        $autoSentNote = $paymentUrl !== ''
+            ? '※ .env に決済用URLが設定されているため、自動返信メールに決済用URLを同梱送信済みです。'
+            : '※ 決済用URLは未自動送信です。内容確認後、下記の返信テンプレートに ' . $invoiceDisplay . ' の決済用URLを貼ってそのまま返信してください。';
+
+        $adminBody = implode("\n", [
+            '新しいカスタムツアー作成リクエストを受信しました。',
+            '====================================================',
+            '受付ID (Request ID)  : ' . $requestId,
+            '受信日時 (Timestamp) : ' . $submittedAt,
+            '行程日数 (Length)    : ' . $daysDisplayJa,
+            '請求金額 (Invoice)   : ' . $priceSummaryJa,
+            'お客様自動返信       : ' . $userMailStatusJa,
+            '====================================================',
+            $autoSentNote,
+            '',
+            '1. Itinerary Length & Travel Dates (希望日数・旅行日程):',
+            $daysDisplayEn . ' / ' . $formData['travel_dates'],
+            '',
+            '2. Group Size & Ages (参加人数・年齢層):',
+            $formData['group_info'],
+            '',
+            '3. Must-Visit or Interests (行きたい場所・興味・避けたいこと):',
+            $formData['interests'],
+            '',
+            '4. Dietary Restrictions (食事制限・NG食材):',
+            $dietaryDisplay,
+            '',
+            '5. Preferred PDF Language (希望PDF言語):',
+            $resolvedLanguage,
+            '',
+            '6. Customer Email (返信先メール):',
+            $formData['email'],
+            '',
+            '7. Discount Code (フックツアー合言葉):',
+            $discountApplied
+                ? $formData['discount_code'] . ' (VERIFIED -> Base $' . $discountedPriceUsd . ' USD)'
+                : 'None (Standard -> Base $' . $standardPriceUsd . ' USD)',
+            '',
+            '====================================================',
+            '▼ お客様への「受領連絡＋決済用URL送付」返信テンプレート',
+            '（このメールにそのまま返信して以下をコピペ・URL差し替えで送信できます）',
+            '====================================================',
+            'Subject: Re: Your Custom Japan Tour Request & Payment Link (' . $requestId . ')',
+            '',
+            'Hello,',
+            '',
+            'Thank you for your Custom Japan Tour PDF request (' . $requestId . ')!',
+            'We have reviewed your ' . $daysDisplayEn . ' travel details and would be delighted to create your custom guide in ' . $resolvedLanguage . '.',
+            '',
+            'Invoice Amount: ' . $priceSummaryEn,
+            'Secure Payment Link (' . $invoiceDisplay . '):',
+            $paymentUrlForTemplate,
+            '',
+            'Once your payment is confirmed, we will begin crafting your bespoke PDF guide and deliver it to this email address.',
+            '',
+            'Warm regards,',
+            $config['brand_name'],
+            '',
+            '----------------------------------------------------',
+            'Terms & Disclaimer Agreed : YES',
+            'Client IP                 : ' . $ipAddress,
+            'User-Agent                : ' . $userAgent,
+            '----------------------------------------------------',
+        ]);
+
+        $adminMailRes  = send_utf8_mail(
+            $config['admin_email'],
+            $adminSubject,
+            $adminBody,
+            $config['mail_from_address'],
+            $config['mail_from_name'],
+            $formData['email'],
+            $config
+        );
+        $adminMailSent = $adminMailRes['ok'];
 
         // --- Always persist backup log in protected data/ folder ---
         $record = [
@@ -632,7 +790,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             'email'              => $formData['email'],
             'agreed_terms'       => true,
             'mail_admin_sent'    => $adminMailSent,
+            'mail_admin_method'  => $adminMailRes['method'],
+            'mail_admin_error'   => $adminMailRes['error'],
             'mail_user_sent'     => $userMailSent,
+            'mail_user_method'   => $userMailRes['method'],
+            'mail_user_error'    => $userMailRes['error'],
             'ip_address'         => $ipAddress,
             'user_agent'         => $userAgent,
         ];
