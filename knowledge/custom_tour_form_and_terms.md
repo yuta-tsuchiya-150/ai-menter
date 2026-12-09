@@ -184,3 +184,12 @@ GAS_SECRET_TOKEN=<YOUR_SECRET_TOKEN>
 - **検証済みポイント（2026-12-09）**:
   - GAS 側の `SECRET_TOKEN` は数字のみの場合でも必ず半角クォート付きの文字列（例：`const SECRET_TOKEN = '...';`）にする必要がある（数値リテラルだと JSON 文字列との `!==` 比較で `Unauthorized` になる）。
   - GAS コード修正後は「保存」だけでなく「デプロイ → デプロイを管理 → 編集 → 新バージョン → デプロイ」を行うことで URL を変えずに反映できる。本番にて管理者メール・自動返信メール・スプレッドシート追記（`?ref=shibuya_pdf` 含む）すべて正常動作を確認済み。
+
+### 6. AIエージェント統制ダッシュボード（`https://ojuken-navi.com/agents/`）リアルタイム申込通知連携
+- **リアルタイム Webhook 連携**:
+  - ConoHa WING の `tours-portal/custom-request/index.php` から申込受付直後に `https://ojuken-navi.com/agents/api/tour-requests/ingest` へ cURL POST（`send_to_dashboard_webhook()`・タイムアウト6秒・非ブロッキング）。
+  - 統制ダッシュボード（`agent_dashboard/`）では専用テーブル `tour_requests` に保存すると同時に、`mail_alerts`（カテゴリ：`カスタムツアー申込`）と `run_logs` にも自動登録。
+- **ダッシュボード UI・統括ブリーフィング連携**:
+  - 未対応の申込がある間、画面最上部に目立つ **「新着・未対応のカスタムツアー申込」アラートバナー** が点灯し、ブラウザタブにも未対応件数 `(N)` を表示。
+  - KPI カード「カスタムツアー申込（未対応）」と専用パネル「カスタムツアー申込一覧（リアルタイム通知・対応管理）」から、受付内容の確認・対応ステータス管理（`未対応` / `決済URL送付済` / `制作中` / `納品済` / `キャンセル`）・メモ保存・メール返信がワンストップで可能。
+  - AI統括エージェント（`supervisor_agent.py`）の毎朝ブリーフィングおよび Gmail IMAP 監視（`mail_watcher.py`）もカスタムツアー申込を優先度「高」で自動検知する二重ガード構成。

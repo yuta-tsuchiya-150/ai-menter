@@ -127,6 +127,11 @@ return [
     'gas_webhook_url'        => $getSetting('GAS_WEBHOOK_URL', ''),
     'gas_secret_token'       => $getSetting('GAS_SECRET_TOKEN', ''),
 
+    // AIエージェント統制ダッシュボード連携（ConoHa VPS / https://ojuken-navi.com/agents/）
+    // 無効化する場合は .env で DASHBOARD_WEBHOOK_URL=off を指定
+    'dashboard_webhook_url'   => $getSetting('DASHBOARD_WEBHOOK_URL', 'https://ojuken-navi.com/agents/api/tour-requests/ingest'),
+    'dashboard_webhook_token' => $getSetting('DASHBOARD_WEBHOOK_TOKEN', ''),
+
     // 受付ログ保存ディレクトリ（.htaccessで外部アクセス禁止）
     'data_dir'          => __DIR__ . '/data',
 

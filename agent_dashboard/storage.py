@@ -22,6 +22,7 @@ JST = timezone(timedelta(hours=9))
 VALID_AGENT_STATUSES = {"稼働中", "停止", "エラー", "構想中"}
 VALID_REVIEW_STATUSES = {"未確認", "承認", "保留", "差し戻し"}
 VALID_RUN_STATUSES = {"success", "error", "running"}
+VALID_TOUR_STATUSES = {"未対応", "決済URL送付済", "制作中", "納品済", "キャンセル"}
 
 
 def now_jst() -> str:
@@ -107,6 +108,28 @@ class DashboardStorage:
                     engine TEXT NOT NULL DEFAULT 'rule_based',
                     stats_json TEXT NOT NULL DEFAULT '{}',
                     created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS tour_requests (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    request_id TEXT UNIQUE NOT NULL,
+                    submitted_at TEXT NOT NULL,
+                    itinerary_days TEXT DEFAULT '',
+                    invoice_amount_usd TEXT DEFAULT '',
+                    discount_applied INTEGER NOT NULL DEFAULT 0,
+                    discount_code TEXT DEFAULT '',
+                    travel_dates TEXT DEFAULT '',
+                    group_size_ages TEXT DEFAULT '',
+                    must_visit_interests TEXT DEFAULT '',
+                    dietary_restrictions TEXT DEFAULT '',
+                    preferred_language TEXT DEFAULT '',
+                    email TEXT DEFAULT '',
+                    ref TEXT DEFAULT '',
+                    status TEXT NOT NULL DEFAULT '未対応',
+                    master_memo TEXT DEFAULT '',
+                    is_read INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT DEFAULT ''
                 );
                 """
             )
@@ -509,3 +532,109 @@ class DashboardStorage:
                 "SELECT * FROM briefings ORDER BY id DESC LIMIT ?", (limit,)
             ).fetchall()
             return [dict(r) for r in rows]
+
+    # ---------- Custom Tour Requests ----------
+    def list_tour_requests(self, limit: int = 50) -> List[Dict[str, Any]]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM tour_requests
+                ORDER BY CASE WHEN status = '未対応' THEN 0 ELSE 1 END, id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def count_pending_tour_requests(self) -> int:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) FROM tour_requests WHERE status = '未対応'"
+            ).fetchone()
+            return int(row[0]) if row else 0
+
+    def upsert_tour_request(
+        self,
+        request_id: str,
+        submitted_at: str,
+        itinerary_days: str = "",
+        invoice_amount_usd: str = "",
+        discount_applied: bool = False,
+        discount_code: str = "",
+        travel_dates: str = "",
+        group_size_ages: str = "",
+        must_visit_interests: str = "",
+        dietary_restrictions: str = "",
+        preferred_language: str = "",
+        email: str = "",
+        ref: str = "",
+    ) -> tuple[bool, Dict[str, Any]]:
+        ts = now_jst()
+        with self._conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO tour_requests (
+                    request_id, submitted_at, itinerary_days, invoice_amount_usd,
+                    discount_applied, discount_code, travel_dates, group_size_ages,
+                    must_visit_interests, dietary_restrictions, preferred_language,
+                    email, ref, status, master_memo, is_read, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '未対応', '', 0, ?, '')
+                """,
+                (
+                    request_id,
+                    submitted_at or ts,
+                    itinerary_days,
+                    invoice_amount_usd,
+                    1 if discount_applied else 0,
+                    discount_code,
+                    travel_dates,
+                    group_size_ages,
+                    must_visit_interests,
+                    dietary_restrictions,
+                    preferred_language,
+                    email,
+                    ref,
+                    ts,
+                ),
+            )
+            inserted = cur.rowcount > 0
+            row = conn.execute(
+                "SELECT * FROM tour_requests WHERE request_id = ?", (request_id,)
+            ).fetchone()
+            return inserted, dict(row)
+
+    def update_tour_request(
+        self,
+        req_row_id: int,
+        status: str,
+        master_memo: str = "",
+    ) -> Optional[Dict[str, Any]]:
+        if status not in VALID_TOUR_STATUSES:
+            raise ValueError(f"Invalid tour request status: {status}")
+        ts = now_jst()
+        is_read = 0 if status == "未対応" else 1
+        with self._conn() as conn:
+            existing = conn.execute(
+                "SELECT id FROM tour_requests WHERE id = ?", (req_row_id,)
+            ).fetchone()
+            if not existing:
+                return None
+            conn.execute(
+                """
+                UPDATE tour_requests
+                SET status = ?, master_memo = ?, is_read = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (status, master_memo, is_read, ts, req_row_id),
+            )
+            row = conn.execute(
+                "SELECT * FROM tour_requests WHERE id = ?", (req_row_id,)
+            ).fetchone()
+            return dict(row)
+
+    def get_tour_request(self, req_row_id: int) -> Optional[Dict[str, Any]]:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM tour_requests WHERE id = ?", (req_row_id,)
+            ).fetchone()
+            return dict(row) if row else None

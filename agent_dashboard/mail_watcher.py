@@ -41,6 +41,9 @@ DEFAULT_KEYWORDS = [
     "160.251.210.49",
     "mail1061.conoha.ne.jp",
     "tours",
+    "Custom Tour Request",
+    "カスタムツアー",
+    "REQ-",
     "インバウンド",
     "お問い合わせ",
     "問い合わせ",
@@ -59,6 +62,7 @@ DEFAULT_KEYWORDS = [
 ]
 
 CATEGORY_RULES: List[Tuple[str, List[str]]] = [
+    ("カスタムツアー申込", ["Custom Tour Request", "カスタムツアー", "REQ-"]),
     ("マニュアル監査", ["AI教材品質監査システム", "初心者マニュアル", "audit_manual_integrity", "要確認"]),
     ("サイト・問い合わせ", ["お問い合わせ", "問い合わせ", "contact", "申込", "tours", "インバウンド", "ai-starter-pack"]),
     ("お受験アプリ", ["DataSearchHub", "ojuken", "お受験"]),

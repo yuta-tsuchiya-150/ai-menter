@@ -8,6 +8,7 @@
     searchQuery: "",
     reviewFilter: "ALL",
     mailFilter: "unread",
+    tourFilter: "ALL",
   };
 
   const BASE_TITLE = "AIエージェント統制ダッシュボード | ConoHa VPS";
@@ -96,12 +97,34 @@
     document.getElementById("kpiPendingOutputs").textContent = c.pending_reviews ?? 0;
     document.getElementById("plannedCount").textContent = c.planned ?? 0;
 
+    // カスタムツアー未対応件数＆バナー反映
+    const pendingTours = c.pending_tour_requests ?? 0;
+    const totalTours = c.tour_requests_total ?? 0;
+    const kpiToursEl = document.getElementById("kpiPendingTours");
+    if (kpiToursEl) {
+      kpiToursEl.textContent = pendingTours;
+      document.getElementById("kpiTourCard").classList.toggle("has-pending", pendingTours > 0);
+      document.getElementById("kpiTourHint").textContent =
+        totalTours > 0 ? `累計 ${totalTours}件（クリックで確認）` : "受付フォーム即時通知";
+    }
+    const tourBanner = document.getElementById("tourAlertBanner");
+    if (tourBanner) {
+      if (pendingTours > 0) {
+        document.getElementById("tourBannerText").textContent =
+          `新着・未対応のカスタムツアー申込が ${pendingTours} 件あります！`;
+        tourBanner.hidden = false;
+      } else {
+        tourBanner.hidden = true;
+      }
+    }
+
     // メール未確認件数＆通知バナー＆タブタイトル反映
     const unreadMails = c.unread_mails ?? 0;
     document.getElementById("kpiUnreadMails").textContent = unreadMails;
     const mailCard = document.getElementById("kpiMailCard");
     mailCard.classList.toggle("has-unread", unreadMails > 0);
-    document.title = unreadMails > 0 ? `(${unreadMails}) ${BASE_TITLE}` : BASE_TITLE;
+    const totalAttention = pendingTours + unreadMails;
+    document.title = totalAttention > 0 ? `(${totalAttention}) ${BASE_TITLE}` : BASE_TITLE;
 
     const banner = document.getElementById("mailAlertBanner");
     if (unreadMails > 0) {
@@ -111,6 +134,129 @@
     } else {
       banner.hidden = true;
     }
+  }
+
+  function renderTourRequests(data) {
+    const listEl = document.getElementById("tourRequestsList");
+    const badgeEl = document.getElementById("tourPendingBadge");
+    if (!listEl) return;
+
+    const allReqs = data.tour_requests || [];
+    const pendingCount = allReqs.filter((t) => t.status === "未対応").length;
+
+    if (badgeEl) {
+      badgeEl.textContent = `未対応 ${pendingCount}件 / 全${allReqs.length}件`;
+      badgeEl.className = pendingCount > 0 ? "badge badge-error" : "badge badge-active";
+    }
+
+    const filtered = allReqs.filter((t) => {
+      if (state.tourFilter !== "ALL" && t.status !== state.tourFilter) return false;
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML =
+        state.tourFilter === "ALL"
+          ? '<p class="empty-state">カスタムツアー申込はまだ届いていません（フォーム送信時に自動でここへ即時表示されます）。</p>'
+          : `<p class="empty-state">「${escapeHtml(state.tourFilter)}」のカスタムツアー申込はありません。</p>`;
+      return;
+    }
+
+    const tourStatuses = ["未対応", "決済URL送付済", "制作中", "納品済", "キャンセル"];
+    listEl.innerHTML = filtered
+      .map((t) => {
+        const isPending = t.status === "未対応";
+        const priceText =
+          t.invoice_amount_usd && /^\d+$/.test(String(t.invoice_amount_usd))
+            ? `$${t.invoice_amount_usd} USD`
+            : t.invoice_amount_usd || "要見積";
+        const discountTag =
+          Number(t.discount_applied) === 1 && t.discount_code
+            ? `<span class="tour-price-tag">${escapeHtml(priceText)}（割引: ${escapeHtml(t.discount_code)}）</span>`
+            : `<span class="tour-price-tag">${escapeHtml(priceText)}</span>`;
+        const refTag = t.ref
+          ? `<span class="tour-ref-tag">ref: ${escapeHtml(t.ref)}</span>`
+          : "";
+        const statusBtns = tourStatuses
+          .map(
+            (st) => `
+            <button type="button"
+              class="tour-status-btn ${t.status === st ? "is-selected" : ""}"
+              data-tour-status-id="${t.id}"
+              data-tour-val="${st}">
+              ${st}
+            </button>`
+          )
+          .join("");
+        const mailtoHref = t.email
+          ? `mailto:${encodeURIComponent(t.email)}?subject=${encodeURIComponent(
+              `Re: Your Custom Japan Tour Request & Payment Link (${t.request_id})`
+            )}`
+          : "";
+        const emailHtml = mailtoHref
+          ? `<a class="output-link" href="${escapeHtml(mailtoHref)}">${escapeHtml(t.email)}</a>`
+          : "—";
+        const updatedNote = t.updated_at
+          ? `<span class="reviewed-at">最終更新: ${escapeHtml(t.updated_at)}</span>`
+          : `<span class="reviewed-at">新規受付・未対応</span>`;
+
+        return `
+          <article class="tour-card ${isPending ? "is-pending" : ""}" data-tour-card-id="${t.id}">
+            <div class="tour-card-top">
+              <div class="mail-badges">
+                ${isPending ? '<span class="tour-new-tag">NEW 申込</span>' : `<span class="badge badge-active">${escapeHtml(t.status)}</span>`}
+                <strong class="cell-mono">${escapeHtml(t.request_id)}</strong>
+                ${discountTag}
+                <span class="mail-cat-tag">${escapeHtml(t.itinerary_days || "日数未指定")}</span>
+                ${refTag}
+              </div>
+              <time class="cell-mono">${escapeHtml(t.submitted_at)}</time>
+            </div>
+            <div class="tour-meta-grid">
+              <div class="tour-meta-item">
+                <span class="tour-meta-label">旅行日程</span>
+                <span>${escapeHtml(t.travel_dates || "—")}</span>
+              </div>
+              <div class="tour-meta-item">
+                <span class="tour-meta-label">人数・年齢層</span>
+                <span>${escapeHtml(t.group_size_ages || "—")}</span>
+              </div>
+              <div class="tour-meta-item">
+                <span class="tour-meta-label">希望PDF言語</span>
+                <span>${escapeHtml(t.preferred_language || "—")}</span>
+              </div>
+              <div class="tour-meta-item">
+                <span class="tour-meta-label">食事制限・NG食材</span>
+                <span>${escapeHtml(t.dietary_restrictions || "なし")}</span>
+              </div>
+              <div class="tour-meta-item">
+                <span class="tour-meta-label">お客様メール</span>
+                <span>${emailHtml}</span>
+              </div>
+            </div>
+            <p class="tour-interests">${escapeHtml(t.must_visit_interests || "（要望の記載なし）")}</p>
+            <div class="review-box">
+              <div class="review-buttons" role="group" aria-label="対応ステータス">
+                ${statusBtns}
+              </div>
+              <div class="memo-row">
+                <textarea class="memo-input" rows="2" data-tour-memo-for="${t.id}" placeholder="決済URL送付日時・制作進捗・特記事項メモ...">${escapeHtml(t.master_memo || "")}</textarea>
+                <button type="button" class="btn btn-primary btn-sm" data-save-tour="${t.id}">保存</button>
+              </div>
+              <div class="mail-card-actions">
+                ${updatedNote}
+                <button type="button" class="btn btn-secondary btn-sm" data-promote-tour="${t.id}">
+                  アウトプット承認へ転記
+                </button>
+                <a class="output-link" href="https://mail.google.com/mail/u/0/#inbox" target="_blank" rel="noopener noreferrer">
+                  ↗ Gmailで返信する
+                </a>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
   }
 
   function renderBriefing(data) {
@@ -404,6 +550,7 @@
       });
       state.overview = data;
       renderHeaderAndKpi(data);
+      renderTourRequests(data);
       renderBriefing(data);
       renderMailAlerts(data);
       renderAgentsTable();
@@ -491,6 +638,75 @@
     document.getElementById("btnRunSupervisorEmail").addEventListener("click", (e) =>
       runSupervisor(true, e.currentTarget)
     );
+
+    // カスタムツアー申込関連イベント
+    const jumpToursBtn = document.getElementById("btnJumpToTours");
+    if (jumpToursBtn) {
+      jumpToursBtn.addEventListener("click", () => {
+        document.getElementById("tourRequestsSection").scrollIntoView({ behavior: "smooth" });
+      });
+    }
+
+    document.querySelectorAll("[data-tour-filter]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("[data-tour-filter]").forEach((c) => c.classList.remove("is-active"));
+        chip.classList.add("is-active");
+        state.tourFilter = chip.dataset.tourFilter;
+        if (state.overview) renderTourRequests(state.overview);
+      });
+    });
+
+    const tourListEl = document.getElementById("tourRequestsList");
+    if (tourListEl) {
+      tourListEl.addEventListener("click", async (e) => {
+        const statusBtn = e.target.closest("[data-tour-status-id]");
+        if (statusBtn) {
+          const card = statusBtn.closest(".tour-card");
+          card.querySelectorAll(".tour-status-btn").forEach((b) => b.classList.remove("is-selected"));
+          statusBtn.classList.add("is-selected");
+          return;
+        }
+
+        const saveBtn = e.target.closest("[data-save-tour]");
+        if (saveBtn) {
+          const rowId = Number(saveBtn.dataset.saveTour);
+          const card = saveBtn.closest(".tour-card");
+          const selected = card.querySelector(".tour-status-btn.is-selected");
+          const nextStatus = selected ? selected.dataset.tourVal : "未対応";
+          const memo = card.querySelector(`[data-tour-memo-for="${rowId}"]`).value;
+
+          saveBtn.disabled = true;
+          try {
+            await apiFetch(`./api/tour-requests/${rowId}`, {
+              method: "PATCH",
+              body: JSON.stringify({ status: nextStatus, master_memo: memo }),
+            });
+            showToast(`申込ステータスを「${nextStatus}」に更新しました`);
+            await loadOverview(false);
+          } catch (err) {
+            showToast(`更新エラー: ${err.message}`);
+          } finally {
+            saveBtn.disabled = false;
+          }
+          return;
+        }
+
+        const promoteBtn = e.target.closest("[data-promote-tour]");
+        if (promoteBtn) {
+          const rowId = Number(promoteBtn.dataset.promoteTour);
+          promoteBtn.disabled = true;
+          try {
+            await apiFetch(`./api/tour-requests/${rowId}/to-output`, { method: "POST" });
+            showToast("アウトプット承認ボードへ転記しました");
+            await loadOverview(false);
+          } catch (err) {
+            showToast(`転記エラー: ${err.message}`);
+          } finally {
+            promoteBtn.disabled = false;
+          }
+        }
+      });
+    }
 
     // メール通知関連イベント
     document.getElementById("btnJumpToMail").addEventListener("click", () => {

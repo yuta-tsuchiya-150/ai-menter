@@ -103,6 +103,7 @@ def _call_gemini_json(prompt: str, api_key: str) -> Optional[Tuple[Dict[str, Any
 def _build_rule_based_briefing(context: Dict[str, Any]) -> Dict[str, Any]:
     """Gemini API 未設定または接続不可時の確実な構造化フォールバック生成"""
     errors = context["error_agents"]
+    pending_tours = context.get("pending_tour_requests", [])
     unread_mails = context["unread_mails"]
     pending_outputs = context["pending_outputs"]
     rejected_outputs = context["rejected_outputs"]
@@ -111,12 +112,23 @@ def _build_rule_based_briefing(context: Dict[str, Any]) -> Dict[str, Any]:
 
     if errors:
         health = "要即時対応"
-    elif unread_mails or rejected_outputs or pending_outputs:
+    elif pending_tours or unread_mails or rejected_outputs or pending_outputs:
         health = "要注意"
     else:
         health = "正常"
 
     actions: List[Dict[str, str]] = []
+
+    for tr in pending_tours[:3]:
+        price_str = f"${tr.get('invoice_amount_usd')} USD" if tr.get("invoice_amount_usd") else "要確認"
+        actions.append(
+            {
+                "priority": "高",
+                "target": f"カスタムツアー申込 {tr['request_id']} ({price_str})",
+                "reason": f"未対応の新規申込あり（{tr.get('itinerary_days') or ''} / {tr.get('preferred_language') or ''} / {tr.get('email') or ''}）",
+                "recommended_action": "24〜48時間以内に受領連絡と決済用URLを送付し、ダッシュボードの対応ステータスを更新してください。",
+            }
+        )
 
     for ag in errors[:3]:
         actions.append(
@@ -170,11 +182,13 @@ def _build_rule_based_briefing(context: Dict[str, Any]) -> Dict[str, Any]:
 
     lines = [
         f"全{total_count}エージェントのうち稼働中 {active_count}件・停止 {context['counts']['stopped']}件・エラー {len(errors)}件です。",
-        f"t1738315@gmail.com の未確認メールは {len(unread_mails)}件、未確認アウトプットは {len(pending_outputs)}件（差し戻し {len(rejected_outputs)}件）あります。",
+        f"未対応のカスタムツアー申込は {len(pending_tours)}件、未確認メールは {len(unread_mails)}件、未確認アウトプットは {len(pending_outputs)}件（差し戻し {len(rejected_outputs)}件）あります。",
     ]
     if errors:
         err_names = "、".join(a["name"] for a in errors)
         lines.append(f"最優先でエラー検知中の「{err_names}」を確認してください。")
+    elif pending_tours:
+        lines.append(f"新規カスタムツアー申込「{pending_tours[0]['request_id']}」ほか {len(pending_tours)}件が未対応です。内容確認と決済URL送付を優先してください。")
     elif unread_mails:
         lines.append(f"まず未確認メール「{unread_mails[0]['subject']}」ほか {len(unread_mails)}件のチェックを推奨します。")
     elif pending_outputs:
@@ -201,6 +215,17 @@ def _build_gemini_prompt(context: Dict[str, Any]) -> str:
         "active_agents": [
             {"name": a["name"], "location": a["location_group"], "next_run_at": a.get("next_run_at", "")}
             for a in context["active_agents"]
+        ],
+        "pending_tour_requests": [
+            {
+                "request_id": t.get("request_id", ""),
+                "submitted_at": t.get("submitted_at", ""),
+                "itinerary_days": t.get("itinerary_days", ""),
+                "invoice_amount_usd": t.get("invoice_amount_usd", ""),
+                "preferred_language": t.get("preferred_language", ""),
+                "ref": t.get("ref", ""),
+            }
+            for t in context.get("pending_tour_requests", [])[:8]
         ],
         "unread_mails": [
             {
@@ -284,7 +309,7 @@ def _send_briefing_email(briefing: Dict[str, Any], engine: str) -> Tuple[bool, s
             f"   理由: {act.get('reason', '')}\n"
             f"   推奨アクション: {act.get('recommended_action', '')}"
         )
-    text_lines.append("\nダッシュボード: http://160.251.210.49/agents/")
+    text_lines.append("\nダッシュボード: https://ojuken-navi.com/agents/")
 
     actions_html = "".join(
         f"""
@@ -311,7 +336,7 @@ def _send_briefing_email(briefing: Dict[str, Any], engine: str) -> Tuple[bool, s
       <h3 style="font-size:15px;margin:18px 0 10px;">今日マスターが判断すべきこと</h3>
       {actions_html}
       <p style="margin-top:18px;text-align:center;">
-        <a href="http://160.251.210.49/agents/" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold;font-size:14px;">統制ダッシュボードを開く</a>
+        <a href="https://ojuken-navi.com/agents/" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold;font-size:14px;">統制ダッシュボードを開く</a>
       </p>
     </div>
   </div>
@@ -383,10 +408,12 @@ def run_supervisor_briefing(
     outputs = st.list_outputs(limit=100)
     run_logs = st.list_run_logs(limit=40)
     mails = st.list_mail_alerts(limit=50)
+    tour_requests = st.list_tour_requests(limit=50)
 
     error_agents = [a for a in merged_agents if a["status"] == "エラー"]
     active_agents = [a for a in merged_agents if a["status"] == "稼働中"]
     unread_mails = [m for m in mails if int(m.get("is_read", 0)) == 0]
+    pending_tour_requests = [t for t in tour_requests if t.get("status") == "未対応"]
     pending_outputs = [o for o in outputs if o.get("review_status") == "未確認"]
     rejected_outputs = [o for o in outputs if o.get("review_status") == "差し戻し"]
     recent_error_logs = [r for r in run_logs if r.get("status") == "error"]
@@ -397,6 +424,7 @@ def run_supervisor_briefing(
         "stopped": sum(1 for a in merged_agents if a["status"] == "停止"),
         "error": len(error_agents),
         "planned": sum(1 for a in merged_agents if a["status"] == "構想中"),
+        "pending_tour_requests": len(pending_tour_requests),
         "unread_mails": len(unread_mails),
         "pending_outputs": len(pending_outputs),
         "rejected_outputs": len(rejected_outputs),
@@ -407,6 +435,7 @@ def run_supervisor_briefing(
         "counts": counts,
         "error_agents": error_agents,
         "active_agents": active_agents,
+        "pending_tour_requests": pending_tour_requests,
         "unread_mails": unread_mails,
         "pending_outputs": pending_outputs,
         "rejected_outputs": rejected_outputs,

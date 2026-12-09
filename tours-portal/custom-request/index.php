@@ -572,6 +572,90 @@ function send_to_gas_webhook(string $webhookUrl, array $payload): array
     ];
 }
 
+/**
+ * Push custom tour request event to AI Agent Control Dashboard (https://ojuken-navi.com/agents/)
+ * Non-blocking on failure so email, GAS, and local logging are never affected.
+ *
+ * @param string $webhookUrl
+ * @param string $webhookToken
+ * @param array<string, mixed> $payload
+ * @return array{ok: bool, skipped: bool, http_code: int, error: string}
+ */
+function send_to_dashboard_webhook(string $webhookUrl, string $webhookToken, array $payload): array
+{
+    $url = trim($webhookUrl);
+    if ($url === '' || strtolower($url) === 'off' || strtolower($url) === 'false') {
+        return ['ok' => false, 'skipped' => true, 'http_code' => 0, 'error' => 'DASHBOARD_WEBHOOK_URL disabled'];
+    }
+    if (!function_exists('curl_init')) {
+        return ['ok' => false, 'skipped' => false, 'http_code' => 0, 'error' => 'PHP cURL extension is not available'];
+    }
+
+    $jsonBody = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($jsonBody === false) {
+        return ['ok' => false, 'skipped' => false, 'http_code' => 0, 'error' => 'Failed to JSON-encode dashboard payload'];
+    }
+
+    $ch = curl_init($url);
+    if ($ch === false) {
+        return ['ok' => false, 'skipped' => false, 'http_code' => 0, 'error' => 'curl_init failed'];
+    }
+
+    $headers = [
+        'Content-Type: application/json; charset=UTF-8',
+        'Accept: application/json',
+    ];
+    $tok = trim($webhookToken);
+    if ($tok !== '') {
+        $headers[] = 'X-Webhook-Token: ' . sanitize_header_value($tok);
+    }
+
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => $jsonBody,
+        CURLOPT_HTTPHEADER     => $headers,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS      => 3,
+        CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_TIMEOUT        => 6,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+
+    $response = curl_exec($ch);
+    $curlErr  = curl_error($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($response === false || $curlErr !== '') {
+        return [
+            'ok'        => false,
+            'skipped'   => false,
+            'http_code' => $httpCode,
+            'error'     => 'cURL error: ' . ($curlErr !== '' ? $curlErr : 'request failed'),
+        ];
+    }
+
+    $respStr = trim((string)$response);
+    $preview = function_exists('mb_substr') ? mb_substr($respStr, 0, 200, 'UTF-8') : substr($respStr, 0, 200);
+    if ($httpCode < 200 || $httpCode >= 300) {
+        return [
+            'ok'        => false,
+            'skipped'   => false,
+            'http_code' => $httpCode,
+            'error'     => 'HTTP ' . $httpCode . ($preview !== '' ? ': ' . $preview : ''),
+        ];
+    }
+
+    return [
+        'ok'        => true,
+        'skipped'   => false,
+        'http_code' => $httpCode,
+        'error'     => '',
+    ];
+}
+
 // Optional prefill of discount code via ?code=... and referral source via ?ref=... (e.g., from hook tour PDF link)
 $prefillCode = '';
 if (isset($_GET['code']) && is_string($_GET['code'])) {
@@ -768,6 +852,33 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 ? '追記成功（HTTP ' . $gasRes['http_code'] . '）'
                 : '追記失敗（理由: ' . $gasRes['error'] . '）');
 
+        // --- 0b. Push real-time notification to AI Agent Control Dashboard (non-blocking) ---
+        $dashboardPayload = [
+            'request_id'           => $requestId,
+            'submitted_at'         => $submittedAtGas,
+            'itinerary_days'       => $daysDisplayEn,
+            'invoice_amount_usd'   => $invoiceAmountStr,
+            'discount_applied'     => $discountApplied,
+            'discount_code'        => $discountApplied ? $formData['discount_code'] : '',
+            'travel_dates'         => $formData['travel_dates'],
+            'group_size_ages'      => $formData['group_info'],
+            'must_visit_interests' => $formData['interests'],
+            'dietary_restrictions' => $formData['dietary'],
+            'preferred_language'   => $resolvedLanguage,
+            'email'                => $formData['email'],
+            'ref'                  => $formData['ref'],
+        ];
+        $dashRes = send_to_dashboard_webhook(
+            (string)($config['dashboard_webhook_url'] ?? ''),
+            (string)($config['dashboard_webhook_token'] ?? ''),
+            $dashboardPayload
+        );
+        $dashStatusJa = $dashRes['skipped']
+            ? '無効設定'
+            : ($dashRes['ok']
+                ? '通知成功（HTTP ' . $dashRes['http_code'] . '）'
+                : '通知失敗（理由: ' . $dashRes['error'] . '）');
+
         $priceSummaryJa = $discountApplied
             ? $invoiceDisplay . '（' . $daysDisplayJa . ' / フック購入者割引 $' . $savingsUsd . ' OFF 適用 / 合言葉一致: ' . $formData['discount_code'] . '）'
             : $invoiceDisplay . '（' . $daysDisplayJa . ' / 通常価格）';
@@ -882,6 +993,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             '請求金額 (Invoice)   : ' . $priceSummaryJa,
             'お客様自動返信       : ' . $userMailStatusJa,
             'スプレッドシート連携 : ' . $gasStatusJa,
+            '統制ダッシュボード   : ' . $dashStatusJa,
             '流入元 (ref)         : ' . ($formData['ref'] !== '' ? $formData['ref'] : 'None'),
             '====================================================',
             $autoSentNote,
@@ -967,6 +1079,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             'gas_sent'           => $gasRes['ok'],
             'gas_http_code'      => $gasRes['http_code'],
             'gas_error'          => $gasRes['error'],
+            'dashboard_sent'     => $dashRes['ok'],
+            'dashboard_http_code'=> $dashRes['http_code'],
+            'dashboard_error'    => $dashRes['error'],
             'mail_admin_sent'    => $adminMailSent,
             'mail_admin_method'  => $adminMailRes['method'],
             'mail_admin_error'   => $adminMailRes['error'],

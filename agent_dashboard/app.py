@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
@@ -42,6 +42,7 @@ REGISTRY_PATH = Path(
 DB_PATH = Path(os.getenv("DASHBOARD_DB_PATH", str(BASE_DIR / "data" / "dashboard.db")))
 DASHBOARD_USER = os.getenv("DASHBOARD_USER", "").strip()
 DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "").strip()
+DASHBOARD_WEBHOOK_TOKEN = os.getenv("DASHBOARD_WEBHOOK_TOKEN", "").strip()
 
 storage = DashboardStorage(DB_PATH)
 mail_watcher = GmailMailWatcher(storage)
@@ -141,6 +142,27 @@ class MailReadPayload(BaseModel):
 class SupervisorRunPayload(BaseModel):
     send_email: bool = False
     sync_mail_first: bool = True
+
+
+class TourRequestIngestPayload(BaseModel):
+    request_id: str = Field(..., min_length=1, max_length=80)
+    submitted_at: Optional[str] = None
+    itinerary_days: str = Field(default="", max_length=60)
+    invoice_amount_usd: str = Field(default="", max_length=60)
+    discount_applied: bool = False
+    discount_code: str = Field(default="", max_length=60)
+    travel_dates: str = Field(default="", max_length=200)
+    group_size_ages: str = Field(default="", max_length=200)
+    must_visit_interests: str = Field(default="", max_length=3000)
+    dietary_restrictions: str = Field(default="", max_length=800)
+    preferred_language: str = Field(default="", max_length=120)
+    email: str = Field(default="", max_length=260)
+    ref: str = Field(default="", max_length=120)
+
+
+class TourRequestUpdatePayload(BaseModel):
+    status: str = Field(..., description="未対応 / 決済URL送付済 / 制作中 / 納品済 / キャンセル")
+    master_memo: str = Field(default="", max_length=2000)
 
 
 # ---------- Helper ----------
@@ -279,6 +301,8 @@ def get_overview():
     run_logs = storage.list_run_logs(limit=40)
     mail_alerts = storage.list_mail_alerts(limit=50)
     unread_mails = storage.count_unread_mail_alerts()
+    tour_requests = storage.list_tour_requests(limit=50)
+    pending_tour_requests = storage.count_pending_tour_requests()
     briefings = _hydrate_briefings(storage.list_briefings(limit=5))
 
     pending_reviews = sum(1 for o in outputs if o["review_status"] == "未確認")
@@ -294,12 +318,15 @@ def get_overview():
             "pending_reviews": pending_reviews,
             "unread_mails": unread_mails,
             "mails_total": len(mail_alerts),
+            "pending_tour_requests": pending_tour_requests,
+            "tour_requests_total": len(tour_requests),
         },
         "agents": merged_data["agents"],
         "outputs": outputs,
         "run_logs": run_logs,
         "mail_alerts": mail_alerts,
         "mail_watcher": mail_watcher.get_status(),
+        "tour_requests": tour_requests,
         "latest_briefing": briefings[0] if briefings else None,
         "briefings": briefings,
     }
@@ -455,6 +482,118 @@ def promote_mail_to_output(alert_id: int):
         review_status="未確認",
     )
     storage.mark_mail_alert_read(alert_id, is_read=True)
+    return {"ok": True, "output": output}
+
+
+# ---------- Custom Tour Request Webhook & Management ----------
+@app.post("/api/tour-requests/ingest")
+def ingest_tour_request(
+    payload: TourRequestIngestPayload,
+    x_webhook_token: Optional[str] = Header(default=None, alias="X-Webhook-Token"),
+):
+    if DASHBOARD_WEBHOOK_TOKEN:
+        provided = (x_webhook_token or "").strip()
+        if not provided or not secrets.compare_digest(
+            provided.encode("utf-8"), DASHBOARD_WEBHOOK_TOKEN.encode("utf-8")
+        ):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook token")
+
+    inserted, saved_req = storage.upsert_tour_request(
+        request_id=payload.request_id,
+        submitted_at=payload.submitted_at or now_jst_iso(),
+        itinerary_days=payload.itinerary_days,
+        invoice_amount_usd=payload.invoice_amount_usd,
+        discount_applied=payload.discount_applied,
+        discount_code=payload.discount_code,
+        travel_dates=payload.travel_dates,
+        group_size_ages=payload.group_size_ages,
+        must_visit_interests=payload.must_visit_interests,
+        dietary_restrictions=payload.dietary_restrictions,
+        preferred_language=payload.preferred_language,
+        email=payload.email,
+        ref=payload.ref,
+    )
+
+    if inserted:
+        price_label = (
+            f"${payload.invoice_amount_usd} USD"
+            if payload.invoice_amount_usd and payload.invoice_amount_usd.isdigit()
+            else (payload.invoice_amount_usd or "要見積")
+        )
+        discount_note = f" / 割引:{payload.discount_code}" if payload.discount_applied and payload.discount_code else ""
+        ref_note = f" / ref:{payload.ref}" if payload.ref else ""
+        summary_line = (
+            f"日程:{payload.travel_dates} | 人数:{payload.group_size_ages} | "
+            f"言語:{payload.preferred_language} | 要望:{payload.must_visit_interests[:120]}"
+        )
+        storage.upsert_mail_alert(
+            message_id=f"tour-req-{payload.request_id}",
+            sender=payload.email or "custom-request-form",
+            subject=f"[新規カスタムツアー申込] [{price_label} / {payload.itinerary_days}{discount_note}] {payload.request_id}",
+            snippet=f"{summary_line}{ref_note}",
+            received_at=payload.submitted_at or now_jst_iso(),
+            category="カスタムツアー申込",
+            source="custom_tour_form",
+            matched_keyword="tour_webhook",
+        )
+        storage.add_run_log(
+            agent_id="custom-tour-pdf-generator",
+            agent_name=_resolve_agent_name("custom-tour-pdf-generator", "カスタムツアーPDF自動生成エージェント"),
+            status="success",
+            summary=f"新規申込受信: {payload.request_id} ({price_label} / {payload.itinerary_days} / {payload.preferred_language}{ref_note})",
+            next_run_at="申込確認後に決済URL送付・PDF作成",
+        )
+
+    return {
+        "ok": True,
+        "inserted": inserted,
+        "tour_request": saved_req,
+        "pending_tour_requests": storage.count_pending_tour_requests(),
+    }
+
+
+@app.patch("/api/tour-requests/{req_row_id}", dependencies=[Depends(verify_auth)])
+def update_tour_request_status(req_row_id: int, payload: TourRequestUpdatePayload):
+    try:
+        updated = storage.update_tour_request(
+            req_row_id=req_row_id,
+            status=payload.status,
+            master_memo=payload.master_memo,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Tour request not found")
+    return {
+        "ok": True,
+        "tour_request": updated,
+        "pending_tour_requests": storage.count_pending_tour_requests(),
+    }
+
+
+@app.post("/api/tour-requests/{req_row_id}/to-output", dependencies=[Depends(verify_auth)])
+def promote_tour_request_to_output(req_row_id: int):
+    target = storage.get_tour_request(req_row_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="Tour request not found")
+    price_str = (
+        f"${target['invoice_amount_usd']} USD"
+        if str(target.get("invoice_amount_usd", "")).isdigit()
+        else (target.get("invoice_amount_usd") or "要見積")
+    )
+    output = storage.add_output(
+        agent_id="custom-tour-pdf-generator",
+        agent_name="カスタムツアー申込",
+        title=f"[{price_str} / {target['itinerary_days']}] {target['request_id']} ({target['preferred_language']})",
+        summary=(
+            f"お客様: {target['email']} / 受付日時: {target['submitted_at']}\n"
+            f"旅行日程: {target['travel_dates']} / 人数: {target['group_size_ages']}\n"
+            f"食事制限: {target['dietary_restrictions'] or 'なし'} / ref: {target['ref'] or 'なし'}\n\n"
+            f"{target['must_visit_interests']}"
+        ),
+        link_url="https://mail.google.com/mail/u/0/#inbox",
+        review_status="未確認",
+    )
     return {"ok": True, "output": output}
 
 
