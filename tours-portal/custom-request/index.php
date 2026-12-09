@@ -360,20 +360,8 @@ function send_utf8_mail(
     $messageId = '<' . date('YmdHis') . '.' . bin2hex(random_bytes(6)) . '@' . $fromDomain . '>';
 
     $normalizedBody = str_replace(["\r\n", "\r"], "\n", $body);
-    $encodedBody    = chunk_split(base64_encode($normalizedBody), 76, "\r\n");
 
-    $commonHeaders = [
-        'Date: ' . date(DATE_RFC2822),
-        'Message-ID: ' . $messageId,
-        'From: ' . $encodedFromName . ' <' . $fromAddress . '>',
-        'Reply-To: ' . $replyTo,
-        'MIME-Version: 1.0',
-        'Content-Type: text/plain; charset=UTF-8',
-        'Content-Transfer-Encoding: base64',
-        'X-Mailer: PHP/' . phpversion(),
-    ];
-
-    // 1. Prefer authenticated SMTP if configured in .env
+    // 1. Prefer authenticated SMTP if configured in .env (uses strict RFC 5321 CRLF)
     $smtpHost = trim((string)($config['smtp_host'] ?? ''));
     $smtpPort = (int)($config['smtp_port'] ?? 465);
     $smtpUser = trim((string)($config['smtp_user'] ?? ''));
@@ -381,8 +369,9 @@ function send_utf8_mail(
 
     $smtpError = '';
     if ($smtpHost !== '' && $smtpUser !== '' && $smtpPass !== '') {
-        $smtpFrom     = filter_var($smtpUser, FILTER_VALIDATE_EMAIL) ? $smtpUser : $fromAddress;
-        $smtpHeaders  = [
+        $smtpFrom    = filter_var($smtpUser, FILTER_VALIDATE_EMAIL) ? $smtpUser : $fromAddress;
+        $encodedBody = chunk_split(base64_encode($normalizedBody), 76, "\r\n");
+        $smtpHeaders = [
             'Date: ' . date(DATE_RFC2822),
             'Message-ID: ' . $messageId,
             'To: ' . $to,
@@ -402,14 +391,23 @@ function send_utf8_mail(
         $smtpError = $smtpRes['error'];
     }
 
-    // 2. Fallback: native mail() with single RFC 5322 headers (avoids mb_send_mail duplicate MIME headers!)
-    $headerStr   = implode("\r\n", $commonHeaders);
+    // 2. Fallback: native Linux mail() using LF (\n) only and letting local MTA add Date/Message-ID cleanly
+    $mailHeaders = [
+        'From: ' . $encodedFromName . ' <' . $fromAddress . '>',
+        'Reply-To: ' . $replyTo,
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+        'X-Mailer: PHP/' . phpversion(),
+    ];
+    $headerStr   = implode("\n", $mailHeaders);
+    $mailBody    = chunk_split(base64_encode($normalizedBody), 76, "\n");
     $extraParams = filter_var($fromAddress, FILTER_VALIDATE_EMAIL)
         ? '-f ' . escapeshellarg($fromAddress)
         : '';
 
     error_clear_last();
-    $sent = @mail($to, $encodedSubject, $encodedBody, $headerStr, $extraParams);
+    $sent = @mail($to, $encodedSubject, $mailBody, $headerStr, $extraParams);
     if ($sent) {
         return ['ok' => true, 'method' => 'mail', 'error' => $smtpError];
     }
@@ -606,8 +604,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
         // --- 1. Auto-reply email to requester (send first so delivery status can be reported to admin) ---
         $userSubject = $paymentUrl !== ''
-            ? 'Request Received & Payment Link (' . $invoiceDisplay . ') - ' . $requestId
-            : 'We received your Custom Japan Tour Request (' . $invoiceDisplay . ') - ' . $requestId;
+            ? 'Custom Japan Tour Request Received & Payment Link (' . $requestId . ')'
+            : 'We received your Custom Japan Tour Request (' . $requestId . ')';
 
         $paymentSectionLines = $paymentUrl !== ''
             ? [
@@ -678,6 +676,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $config
         );
         $userMailSent = $userMailRes['ok'];
+
+        // Brief pause before sending second email to avoid simultaneous-burst throttling on shared MTA
+        usleep(500000);
 
         $userMailStatusJa = $userMailSent
             ? '送信成功（方式: ' . $userMailRes['method'] . ' / 宛先: ' . $formData['email'] . '）'
