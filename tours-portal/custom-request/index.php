@@ -470,10 +470,116 @@ function send_utf8_mail(
     return ['ok' => false, 'method' => 'mail', 'error' => $errMsg];
 }
 
-// Optional prefill of discount code via ?code=... (e.g., from hook tour PDF link)
+/**
+ * Send form submission JSON payload to Google Apps Script (GAS) Web App via cURL.
+ * Failures are isolated and reported cleanly so email delivery and local logging never break.
+ *
+ * @param string $webhookUrl
+ * @param array<string, string> $payload
+ * @return array{ok: bool, skipped: bool, http_code: int, error: string}
+ */
+function send_to_gas_webhook(string $webhookUrl, array $payload): array
+{
+    $url = trim($webhookUrl);
+    if ($url === '') {
+        return ['ok' => false, 'skipped' => true, 'http_code' => 0, 'error' => 'GAS_WEBHOOK_URL not configured'];
+    }
+    if (!function_exists('curl_init')) {
+        return ['ok' => false, 'skipped' => false, 'http_code' => 0, 'error' => 'PHP cURL extension is not available'];
+    }
+
+    $jsonBody = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($jsonBody === false) {
+        return ['ok' => false, 'skipped' => false, 'http_code' => 0, 'error' => 'Failed to JSON-encode GAS payload'];
+    }
+
+    $ch = curl_init($url);
+    if ($ch === false) {
+        return ['ok' => false, 'skipped' => false, 'http_code' => 0, 'error' => 'curl_init failed'];
+    }
+
+    curl_setopt_array($ch, [
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => $jsonBody,
+        CURLOPT_HTTPHEADER     => [
+            'Content-Type: application/json; charset=UTF-8',
+            'Accept: application/json, text/plain, */*',
+        ],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS      => 5,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT        => 10,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+
+    $response = curl_exec($ch);
+    $curlErr  = curl_error($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($response === false || $curlErr !== '') {
+        return [
+            'ok'        => false,
+            'skipped'   => false,
+            'http_code' => $httpCode,
+            'error'     => 'cURL error: ' . ($curlErr !== '' ? $curlErr : 'request failed'),
+        ];
+    }
+
+    $respStr = trim((string)$response);
+    $preview = function_exists('mb_substr') ? mb_substr($respStr, 0, 200, 'UTF-8') : substr($respStr, 0, 200);
+
+    if ($httpCode < 200 || $httpCode >= 300) {
+        return [
+            'ok'        => false,
+            'skipped'   => false,
+            'http_code' => $httpCode,
+            'error'     => 'HTTP ' . $httpCode . ($preview !== '' ? ': ' . $preview : ''),
+        ];
+    }
+
+    // Check structured JSON error payloads returned by GAS (e.g. invalid token)
+    $decoded = json_decode($respStr, true);
+    if (is_array($decoded)) {
+        $isExplicitError = (isset($decoded['ok']) && $decoded['ok'] === false)
+            || (isset($decoded['success']) && $decoded['success'] === false)
+            || (isset($decoded['status']) && is_string($decoded['status']) && strtolower($decoded['status']) === 'error')
+            || (isset($decoded['result']) && is_string($decoded['result']) && strtolower($decoded['result']) === 'error');
+        if ($isExplicitError) {
+            $msg = '';
+            foreach (['error', 'message', 'detail'] as $k) {
+                if (isset($decoded[$k]) && is_string($decoded[$k]) && trim($decoded[$k]) !== '') {
+                    $msg = trim($decoded[$k]);
+                    break;
+                }
+            }
+            return [
+                'ok'        => false,
+                'skipped'   => false,
+                'http_code' => $httpCode,
+                'error'     => 'GAS rejected payload: ' . ($msg !== '' ? $msg : $preview),
+            ];
+        }
+    }
+
+    return [
+        'ok'        => true,
+        'skipped'   => false,
+        'http_code' => $httpCode,
+        'error'     => '',
+    ];
+}
+
+// Optional prefill of discount code via ?code=... and referral source via ?ref=... (e.g., from hook tour PDF link)
 $prefillCode = '';
 if (isset($_GET['code']) && is_string($_GET['code'])) {
     $prefillCode = strtoupper(clean_line($_GET['code'], 40));
+}
+$prefillRef = '';
+if (isset($_GET['ref']) && is_string($_GET['ref'])) {
+    $prefillRef = clean_line($_GET['ref'], 100);
 }
 
 // Default form state
@@ -487,6 +593,7 @@ $formData = [
     'pdf_language_other' => '',
     'email'              => '',
     'discount_code'      => $prefillCode,
+    'ref'                => $prefillRef,
     'agree_terms'        => false,
 ];
 $errors      = [];
@@ -557,6 +664,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $formData['pdf_language_other'] = clean_line((string)($_POST['pdf_language_other'] ?? ''), 80);
     $formData['email']              = clean_line((string)($_POST['email'] ?? ''), 254);
     $formData['discount_code']      = strtoupper(clean_line((string)($_POST['discount_code'] ?? ''), 40));
+    $formData['ref']                = clean_line((string)($_POST['ref'] ?? ''), 100);
     $formData['agree_terms']        = isset($_POST['agree_terms']) && (string)$_POST['agree_terms'] === '1';
 
     // 6. Field validation
@@ -633,12 +741,32 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 : trim((string)($config['payment_url_standard'] ?? ''));
         }
 
-        $requestId   = 'REQ-' . date('Ymd-His') . '-' . strtoupper(bin2hex(random_bytes(2)));
-        $submittedAt = date('Y-m-d H:i:s T');
-        $ipAddress   = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-        $userAgent   = clean_line((string)($_SERVER['HTTP_USER_AGENT'] ?? 'unknown'), 250);
+        $requestId      = 'REQ-' . date('Ymd-His') . '-' . strtoupper(bin2hex(random_bytes(2)));
+        $submittedAt    = date('Y-m-d H:i:s T');
+        $submittedAtGas = date('Y/m/d H:i:s');
+        $ipAddress      = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        $userAgent      = clean_line((string)($_SERVER['HTTP_USER_AGENT'] ?? 'unknown'), 250);
 
         $dietaryDisplay = $formData['dietary'] !== '' ? $formData['dietary'] : 'None specified';
+
+        // --- 0. Append row to Google Spreadsheet via GAS Web App (non-blocking on failure) ---
+        $gasPayload = [
+            'token'                => (string)($config['gas_secret_token'] ?? ''),
+            'submitted_at'         => $submittedAtGas,
+            'travel_dates'         => $formData['travel_dates'],
+            'group_size_ages'      => $formData['group_info'],
+            'must_visit_interests' => $formData['interests'],
+            'dietary_restrictions' => $formData['dietary'],
+            'preferred_language'   => $resolvedLanguage,
+            'email'                => $formData['email'],
+            'ref'                  => $formData['ref'],
+        ];
+        $gasRes = send_to_gas_webhook((string)($config['gas_webhook_url'] ?? ''), $gasPayload);
+        $gasStatusJa = $gasRes['skipped']
+            ? '未設定（.env に GAS_WEBHOOK_URL 未設定）'
+            : ($gasRes['ok']
+                ? '追記成功（HTTP ' . $gasRes['http_code'] . '）'
+                : '追記失敗（理由: ' . $gasRes['error'] . '）');
 
         $priceSummaryJa = $discountApplied
             ? $invoiceDisplay . '（' . $daysDisplayJa . ' / フック購入者割引 $' . $savingsUsd . ' OFF 適用 / 合言葉一致: ' . $formData['discount_code'] . '）'
@@ -753,6 +881,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             '行程日数 (Length)    : ' . $daysDisplayJa,
             '請求金額 (Invoice)   : ' . $priceSummaryJa,
             'お客様自動返信       : ' . $userMailStatusJa,
+            'スプレッドシート連携 : ' . $gasStatusJa,
+            '流入元 (ref)         : ' . ($formData['ref'] !== '' ? $formData['ref'] : 'None'),
             '====================================================',
             $autoSentNote,
             '',
@@ -832,7 +962,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             'dietary'            => $dietaryDisplay,
             'pdf_language'       => $resolvedLanguage,
             'email'              => $formData['email'],
+            'ref'                => $formData['ref'],
             'agreed_terms'       => true,
+            'gas_sent'           => $gasRes['ok'],
+            'gas_http_code'      => $gasRes['http_code'],
+            'gas_error'          => $gasRes['error'],
             'mail_admin_sent'    => $adminMailSent,
             'mail_admin_method'  => $adminMailRes['method'],
             'mail_admin_error'   => $adminMailRes['error'],
@@ -1078,8 +1212,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         <?php endif; ?>
 
         <form method="post" action="./" novalidate id="customTourForm">
-          <!-- CSRF Token -->
+          <!-- CSRF Token & Referral Parameter -->
           <input type="hidden" name="csrf_token" value="<?= h((string)$_SESSION['ctr_csrf_token']) ?>">
+          <input type="hidden" name="ref" value="<?= h($formData['ref']) ?>">
 
           <!-- Honeypot Anti-Spam Field (Checkbox prevents Chrome/browser autofill false positives) -->
           <div class="hp-field" aria-hidden="true">

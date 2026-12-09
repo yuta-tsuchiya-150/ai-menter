@@ -127,6 +127,11 @@ DISCOUNT_CODES=SHIBUYA5
 # URLを設定  = 申込直後の自動受領メールにも該当金額($35/$30)の決済URLを自動同梱
 PAYMENT_URL_STANDARD=
 PAYMENT_URL_DISCOUNTED=
+
+# Google スプレッドシート連携（GAS ウェブアプリ Webhook）
+# ConoHa WING 上の .env にのみ設定する（Git にはコミットしない）
+GAS_WEBHOOK_URL=https://script.google.com/macros/s/<YOUR_DEPLOYMENT_ID>/exec
+GAS_SECRET_TOKEN=<YOUR_SECRET_TOKEN>
 ```
 
 ※ `.htaccess` により `.env` および `data/` への外部アクセスは遮断されます。
@@ -169,3 +174,10 @@ PAYMENT_URL_DISCOUNTED=
 
 ### 4. お客様自動返信メール文面の調整
 - 要望に基づき、お客様自動返信メールの `IMPORTANT REMINDER` から料金説明行・サービス形態説明行・返信による詳細更新案内行を削除済み。
+
+### 5. Google スプレッドシート（GAS ウェブアプリ）自動追記連携
+- `tours-portal/custom-request/index.php` に `send_to_gas_webhook()`（PHP cURL POST / `CURLOPT_FOLLOWLOCATION` 有効 / 接続5秒・全体10秒タイムアウト）を追加。
+- `.env` に `GAS_WEBHOOK_URL` と `GAS_SECRET_TOKEN` を設定すると、バリデーション通過後に以下の9項目 JSON ペイロードを GAS へ自動 POST する：
+  - `token`, `submitted_at`（`YYYY/MM/DD HH:MM:SS` JST）, `travel_dates`, `group_size_ages`, `must_visit_interests`, `dietary_restrictions`, `preferred_language`, `email`, `ref`（URLパラメータ `?ref=...` を hidden input で保持、未指定時は `""`）。
+- GAS 側の通信障害やエラー時も、既存の「管理者通知メール」「お客様自動返信メール」「`data/requests.jsonl` / `requests.csv` 保存」は必ず継続し、連携結果（`gas_sent` / `gas_http_code` / `gas_error`）をログおよび管理者通知メール上部へ記録する。
+- 秘密情報保護：`.gitignore`（`tours-portal/custom-request/.env`）、`.htaccess`（`.env` 直接アクセス拒否）、`deploy_wing.yml`（`tar --exclude='custom-request/.env'`）の3重ガードで Git 漏洩およびデプロイ時の上書きを防止。

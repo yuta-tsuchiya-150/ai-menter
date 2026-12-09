@@ -123,6 +123,10 @@ return [
     'payment_url_standard'   => $getSetting('PAYMENT_URL_STANDARD', ''),
     'payment_url_discounted' => $getSetting('PAYMENT_URL_DISCOUNTED', ''),
 
+    // Google スプレッドシート連携（GAS ウェブアプリ Webhook・.env で管理）
+    'gas_webhook_url'        => $getSetting('GAS_WEBHOOK_URL', ''),
+    'gas_secret_token'       => $getSetting('GAS_SECRET_TOKEN', ''),
+
     // 受付ログ保存ディレクトリ（.htaccessで外部アクセス禁止）
     'data_dir'          => __DIR__ . '/data',
 
