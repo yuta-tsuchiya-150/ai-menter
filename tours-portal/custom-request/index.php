@@ -501,9 +501,8 @@ if (isset($_GET['status']) && $_GET['status'] === 'success' && !empty($_SESSION[
 
 // Handle POST submission
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    // 1. Honeypot check (bots fill hidden fields)
-    $honeypot = isset($_POST['company_website']) ? trim((string)$_POST['company_website']) : '';
-    if ($honeypot !== '') {
+    // 1. Honeypot check (unchecked hidden checkbox: bots tick it, browser autofill never touches checkboxes)
+    if (!empty($_POST['ctr_hp_opt'])) {
         // Silently redirect to fake success without logging or mailing spam
         $_SESSION['ctr_last_submission'] = [
             'request_id'         => 'REQ-' . date('Ymd-His'),
@@ -1082,10 +1081,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
           <!-- CSRF Token -->
           <input type="hidden" name="csrf_token" value="<?= h((string)$_SESSION['ctr_csrf_token']) ?>">
 
-          <!-- Honeypot Anti-Spam Field (Do not remove) -->
+          <!-- Honeypot Anti-Spam Field (Checkbox prevents Chrome/browser autofill false positives) -->
           <div class="hp-field" aria-hidden="true">
-            <label for="company_website">Leave this field empty</label>
-            <input type="text" id="company_website" name="company_website" value="" tabindex="-1" autocomplete="off">
+            <label for="ctr_hp_opt">Leave this unchecked</label>
+            <input type="checkbox" id="ctr_hp_opt" name="ctr_hp_opt" value="1" tabindex="-1">
           </div>
 
           <!-- 1. Itinerary Length (Days) -->
