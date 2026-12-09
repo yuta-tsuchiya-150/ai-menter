@@ -664,9 +664,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             '- Once payment is completed and guide production begins,',
             '  cancellations and refunds are generally not available.',
             '',
-            'If you need to add or update any details, simply reply to this email',
-            'with your Reference ID (' . $requestId . ').',
-            '',
             'Warm regards,',
             $config['brand_name'],
         ]));
