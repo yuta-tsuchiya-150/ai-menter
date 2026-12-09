@@ -266,11 +266,11 @@ function send_via_smtp(
             'allow_self_signed'=> false,
         ],
     ]);
-    $fp = @stream_socket_client($transport, $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $context);
+    $fp = @stream_socket_client($transport, $errno, $errstr, 5, STREAM_CLIENT_CONNECT, $context);
     if ($fp === false) {
         return ['ok' => false, 'error' => 'SMTP connect failed (' . $host . ':' . $port . '): ' . $errstr . ' (' . $errno . ')'];
     }
-    stream_set_timeout($fp, 15);
+    stream_set_timeout($fp, 5);
 
     $greet = smtp_read_response($fp);
     if ($greet['code'] !== 220) {
@@ -406,27 +406,36 @@ function send_utf8_mail(
     $smtpPass = trim((string)($config['smtp_password'] ?? ''));
 
     $smtpError = '';
+    static $smtpDeadHosts = [];
+    $smtpKey = $smtpHost . ':' . $smtpPort;
     if ($smtpHost !== '' && $smtpUser !== '' && $smtpPass !== '') {
-        $smtpFrom    = filter_var($smtpUser, FILTER_VALIDATE_EMAIL) ? $smtpUser : $fromAddress;
-        $encodedBody = chunk_split(base64_encode($normalizedBody), 76, "\r\n");
-        $smtpHeaders = [
-            'Date: ' . date(DATE_RFC2822),
-            'Message-ID: ' . $messageId,
-            'To: ' . $to,
-            'Subject: ' . $encodedSubject,
-            'From: ' . $encodedFromName . ' <' . $smtpFrom . '>',
-            'Reply-To: ' . $replyTo,
-            'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: base64',
-            'X-Mailer: PHP/' . phpversion(),
-        ];
-        $rawMsg  = implode("\r\n", $smtpHeaders) . "\r\n\r\n" . $encodedBody;
-        $smtpRes = send_via_smtp($smtpHost, $smtpPort, $smtpUser, $smtpPass, $smtpFrom, $to, $rawMsg);
-        if ($smtpRes['ok']) {
-            return ['ok' => true, 'method' => 'smtp', 'error' => ''];
+        if (isset($smtpDeadHosts[$smtpKey])) {
+            $smtpError = $smtpDeadHosts[$smtpKey];
+        } else {
+            $smtpFrom    = filter_var($smtpUser, FILTER_VALIDATE_EMAIL) ? $smtpUser : $fromAddress;
+            $encodedBody = chunk_split(base64_encode($normalizedBody), 76, "\r\n");
+            $smtpHeaders = [
+                'Date: ' . date(DATE_RFC2822),
+                'Message-ID: ' . $messageId,
+                'To: ' . $to,
+                'Subject: ' . $encodedSubject,
+                'From: ' . $encodedFromName . ' <' . $smtpFrom . '>',
+                'Reply-To: ' . $replyTo,
+                'MIME-Version: 1.0',
+                'Content-Type: text/plain; charset=UTF-8',
+                'Content-Transfer-Encoding: base64',
+                'X-Mailer: PHP/' . phpversion(),
+            ];
+            $rawMsg  = implode("\r\n", $smtpHeaders) . "\r\n\r\n" . $encodedBody;
+            $smtpRes = send_via_smtp($smtpHost, $smtpPort, $smtpUser, $smtpPass, $smtpFrom, $to, $rawMsg);
+            if ($smtpRes['ok']) {
+                return ['ok' => true, 'method' => 'smtp', 'error' => ''];
+            }
+            $smtpError = $smtpRes['error'];
+            if (strpos($smtpError, 'SMTP connect failed') === 0) {
+                $smtpDeadHosts[$smtpKey] = $smtpError;
+            }
         }
-        $smtpError = $smtpRes['error'];
     }
 
     // 2. Fallback: native Linux mail() using LF (\n) only and a safe non-freemail From address (never spoof @gmail.com!)
