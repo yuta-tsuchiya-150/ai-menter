@@ -11,8 +11,8 @@
 
 | 状態 | 件数 | 主な対象 |
 | :--- | :---: | :--- |
-| **稼働中** | 7 | AI統括エージェント（フェーズ1）、AIエージェント統制ダッシュボード、DataSearchHub、fx_support_app、初心者マニュアル整合性監査、Antigravity開発・運用エージェント、カスタムツアーPDF自動生成 |
-| **停止中** | 5 | 観光スポットDB週次自動巡回バッチ（`spot_patrol`・VPS cron登録待ち）、AI速報エージェント（`main.py` モック）、Reddit収集スクリプト（モック）、旧WING版DataSearchHub、旧Render検証環境 |
+| **稼働中** | 8 | AI統括エージェント（フェーズ1）、AIエージェント統制ダッシュボード、観光スポットDB週次自動巡回エージェント（`spot_patrol`）、DataSearchHub、fx_support_app、初心者マニュアル整合性監査、Antigravity開発・運用エージェント、カスタムツアーPDF自動生成 |
+| **停止中** | 4 | AI速報エージェント（`main.py` モック）、Reddit収集スクリプト（モック）、旧WING版DataSearchHub、旧Render検証環境 |
 | **構想中** | 5 | 小学校受験AIメンター、願書AI生成＆添削、父親模擬面接シミュレーター、声かけ変換＆併願シミュレーター、Reddit自動巡回バッチ本稼働 |
 
 ---
@@ -30,6 +30,7 @@
 | **AIエージェント統制ダッシュボード**<br>（`agent_dashboard/app.py`） | 全エージェントの台帳（`agent_registry.md`）・VPSライブ稼働状況・実行ログ・最新アウトプットとマスターの「承認／保留／差し戻し」メモを一元可視化・管理 | **VPS**<br>（ConoHa VPS `160.251.210.49` / `/root/ai-menter/agent_dashboard`、`Nginx: /agents/` + `systemd: agent-dashboard.service`） | 常時稼働（24時間365日・画面アクセス／再スキャン／Webhook受信時更新） | Webダッシュボード<br>`http://160.251.210.49/agents/`（SQLite永続化） | **稼働中** | `agent_dashboard/app.py`, `agent_dashboard/deploy/install_on_vps.sh`, `knowledge/2026-12-02_agent_dashboard_design_and_deploy.md` |
 | **Antigravity 開発・運用エージェント**<br>（＋同期・デプロイスクリプト群） | コード改修、調査・ナレッジの `knowledge/` 永続化、GitHub 5リポジトリ自動同期、ConoHa WING 静的サイトデプロイ補助 | **ローカル**<br>（Windows PC 2台 / VS Code + Antigravity ※AI推論のみGoogleサーバー通信） | オンデマンド（指示実行時 / PC切替時は `sync_push.bat`・`sync_pull.bat`、公開時は `deploy_conoha.bat`） | ローカルファイル、GitHub 5リポジトリ、`http://2026091711175w334chu.conohawing.com/tours/` 等 | **稼働中** | `AGENTS.md`, `sync_push.ps1`, `sync_pull.ps1`, `deploy_conoha.ps1` |
 | **カスタムツアーPDF自動生成エージェント**<br>（`custom-tour-generator` + `generate_pdf.py`） | 顧客の6項目要望からA4印刷用構造化JSONを生成し、Jinja2 ＋ Playwright Chromium で高解像度ツアーガイドPDF（全スポット詳細＋快適ガイド）を生成 | **ローカル**<br>（Windows PC / `skills/custom-tour-generator/SKILL.md`, `pdf_template/generate_pdf.py`） | オンデマンド（スキル呼び出し / `generate_pdf.bat` または CLI 手動実行） | ローカルPDF（`pdf_template/output.pdf` 等）→ `deploy_conoha.bat` 経由で ConoHa WING（`.../tours/assets/pdf/`）へ公開 | **稼働中** | `skills/custom-tour-generator/SKILL.md`, `pdf_template/generate_pdf.py`, `knowledge/2026-11-16_custom_tour_generator_skill_implementation.md` |
+| **観光スポットDB週次自動巡回エージェント**<br>（`spot_patrol/main.py`） | Googleスプレッドシート（`観光_北海道` ほか `targets.json` で拡張可能）の観光・店舗スポットを Places API (New) ＋ 公式サイト・Gemini補完で週次巡回し、閉業・営業時間変更等を自動修正＆メール通知 | **VPS**<br>（ConoHa VPS `/root/ai-menter/spot_patrol` / Python `.venv` + `cron`） | 週1回（毎週日曜 03:00 JST / `crontab` 稼働中・`--dry-run` / `--limit` 手動実行対応） | Googleスプレッドシート自動更新 ＋ Gmailレポート（`t1738315@gmail.com`）＋ 統制ダッシュボード（`/api/runs`） | **稼働中** | `spot_patrol/main.py`, `knowledge/2026-12-13_spot_patrol_design.md` |
 
 > **補足（配信基盤・静的Webサイト）**: ConoHa WING（`http://2026091711175w334chu.conohawing.com/`）上では、コーポレートサイト（ルート）、`ai-starter-pack`（`/ai-starter-pack/`）、インバウンドツアー資料ポータル（`/tours/`、`trends.html`、PDF群）が静的公開中。自律エージェントではなく公開・配信先として位置付けられる。
 
@@ -39,7 +40,6 @@
 
 | エージェント名 | 担当領域 | 稼働場所 | 実行タイミング | 出力先 | 状態 | 根拠・停止理由 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **観光スポットDB週次自動巡回エージェント**<br>（`spot_patrol/main.py`） | Googleスプレッドシート（`観光_北海道` ほか `targets.json` で拡張可能）の観光・店舗スポットを Places API (New) 等で週次巡回し、閉業・営業時間変更等を自動修正＆メール通知 | **VPS**<br>（ConoHa VPS `/root/ai-menter/spot_patrol` / Python `venv` + `cron`） | 週1回（毎週日曜 03:00 JST 予定 / `--dry-run`・`--limit` 手動実行対応） | Googleスプレッドシート自動更新 ＋ Gmailレポート（`t1738315@gmail.com`）＋ 統制ダッシュボード（`/api/runs`） | **停止中** | `spot_patrol/main.py`, `knowledge/2026-12-13_spot_patrol_design.md`（実装完了・VPS cron 登録待ち） |
 | **AI速報・トレンド自律巡回エージェント**<br>（`ai-menter/main.py` モック） | 50代向け自律AI活用・トレンド速報の自動巡回およびWebカード表示（FastAPI HTMLモック） | **ローカル**<br>（`ai-menter/main.py` にモックコードのみ残存・サーバー未デプロイ） | なし（UI文言上は「毎朝 07:00 自動巡回・更新」と記載あるが未実装・非稼働） | FastAPI ローカルHTML（`/`） | **停止中** | `main.py`, `knowledge/gemini_handover_infrastructure.md`（マスター指示により定期稼働不要・停止扱い） |
 | **Reddit インバウンド旅行トレンド収集スクリプト**<br>（`fetch_reddit_japan_travel.py` モック） | Reddit（`r/JapanTravel`）の地域別・期間別投稿取得および3分類感情分析（Positive / Regret / Frustrated） | **ローカル**<br>（`ai-menter/scripts/fetch_reddit_japan_travel.py`） | なし（定期実行未設定。現状はエンドポイントURL出力のみのモック実装） | 標準出力（※構想上は JSON / Markdown 出力 → `tours-portal/trends.html` 連携。現状 `trends.html` は静的データ表示） | **停止中** | `scripts/fetch_reddit_japan_travel.py`, `knowledge/2026-11-09_reddit_inbound_trends_feature.md` |
 | **旧 ConoHa WING 版 DataSearchHub & cron 監視** | 移行前の小学校受験検索アプリ（FastAPI）および WING 側プロセス監視 cron | **VPS外（旧 ConoHa WING）** | なし（全プロセス・cron 停止済み） | なし（廃止） | **停止中** | `knowledge/infrastructure_overview.md`, `knowledge/gemini_handover_infrastructure.md`（2026-09-24 に ConoHa VPS へ完全移行済み） |
@@ -165,9 +165,9 @@ agents:
     name: "観光スポットDB週次自動巡回エージェント (spot_patrol/main.py)"
     domain: "Googleスプレッドシート観光スポット（観光_北海道 等）の閉業・営業時間・住所・電話・料金変更をPlaces API＋Web補完で週次巡回・自動修正"
     location: "VPS (ConoHa VPS 160.251.210.49:/root/ai-menter/spot_patrol)"
-    schedule: "毎週日曜 03:00 (JST / VPS cron 予定・--dry-run / --limit 対応)"
+    schedule: "毎週日曜 03:00 (JST / VPS cron 稼働中・--dry-run / --limit 対応)"
     output: "Googleスプレッドシート自動更新 ＋ Gmailレポート (t1738315@gmail.com) ＋ 統制ダッシュボード"
-    status: "停止中"
+    status: "稼働中"
 
   - id: "ai-news-mock"
     name: "AI速報・トレンド自律巡回エージェント (ai-menter/main.py)"

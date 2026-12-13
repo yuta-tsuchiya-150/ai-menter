@@ -1,7 +1,7 @@
 # 観光・店舗スポットDB 週次自動巡回＆自動修正バッチ 設計書
 
 - **作成日:** 2026-12-13
-- **ステータス:** 実装完了（`spot_patrol/` 実装・`service_account.json` ローカル配置済み／VPSセットアップ＆テスト実行待機中）
+- **ステータス:** 本番稼働中（2026-12-13 `--dry-run` / 本番5件テスト・`crontab` 毎週日曜 03:00 JST 登録まで完了）
 - **稼働予定環境:** ConoHa VPS（`160.251.210.49` / Python 3 + `venv` + `cron`）
 - **配置ディレクトリ:** `spot_patrol/`（`ai-menter` リポジトリ直下）
 - **通知先:** `t1738315@gmail.com`（Gmail SMTP + 任意で統制ダッシュボード `https://ojuken-navi.com/agents/` 連携）
@@ -108,3 +108,12 @@ ai-menter/
    - ※ すでにカスタムツアーフォームや VPS 監視で発行済みの 16文字アプリパスワードをそのまま流用可能
 5. **Gemini API キー（任意：入館料・価格帯のWeb補完チェックを使う場合）**
    - ※ VPS上の既存プロジェクト `.env` に設定済みのものを流用可能（未設定でも Places API のみの高信頼チェックが安全に動作）
+
+---
+
+## 6. 本番検証・トラブルシューティング知見（2026-12-13）
+
+- **VPS 既存 `.env` からの認証情報自動流用**: `spot_patrol/config.py` に `_parse_env_file_safely()` と優先順位マージを実装し、VPS 上の `agent_dashboard/.env`（`GMAIL_APP_PASSWORD`）および `Data_search_engine` / `fx_support_app` の `.env`（`GEMINI_API_KEY`）を警告なしで自動流用可能にした。
+- **Gemini モデル 404 回避**: `gemini-2.5-flash-lite` がエンドポイントで 404 を返すため、`spot_patrol/web_gemini_checker.py` で `gemini-flash-lite-latest` → `gemini-flash-latest` → `gemini-2.5-flash` の自動フォールバック＋成功モデルキャッシュを実装し解消。
+- **本番稼働確認済み**: ConoHa VPS（`/root/ai-menter/spot_patrol`）にて `--dry-run --limit 5`、本番 `--limit 5`（補助5列追加・`Place ID` キャッシュ・Gmail レポート送信・統制ダッシュボード反映）、および `crontab`（`CRON_TZ=Asia/Tokyo` / `0 3 * * 0`）登録まで完了。
+- **今後のシート追加手順**: コード修正不要。VPS の `/root/ai-menter/spot_patrol/targets.json` にスプレッドシート名と ID を追記し、対象シートへ `tour-sheet-bot@tour-db-checker.iam.gserviceaccount.com` を「編集者」共有するだけで次週から自動巡回対象になる。
