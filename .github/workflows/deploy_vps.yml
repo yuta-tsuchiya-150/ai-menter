@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "agent_dashboard/**"
+      - "spot_patrol/**"
       - "knowledge/agent_registry.md"
       - "scripts/audit_manual_integrity.py"
       - "scripts/report_agent_run.py"
