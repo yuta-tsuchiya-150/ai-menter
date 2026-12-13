@@ -1,6 +1,6 @@
 # AIエージェント・自動化システム統合台帳 (Agent Registry)
 
-- **作成・更新日**: 2026-12-02
+- **作成・更新日**: 2026-12-13
 - **対象リポジトリ**: `ai-menter`（および `AGENTS.md` / `knowledge/` で連携管理している関連リポジトリ・インフラ一式）
 - **スキャン対象**: `AGENTS.md`, `main.py`, `scripts/*`, `skills/*`, `pdf_template/*`, `deploy_conoha.*`, `sync_*.*`, `tours-portal/*`, `knowledge/*`
 - **目的**: ローカルPC・ConoHa VPS・ConoHa WING 等に分散しているエージェント、常駐アプリ、自動巡回スクリプト、および構想中エージェントの稼働状況と役割を一元管理するための台帳。
@@ -12,7 +12,7 @@
 | 状態 | 件数 | 主な対象 |
 | :--- | :---: | :--- |
 | **稼働中** | 7 | AI統括エージェント（フェーズ1）、AIエージェント統制ダッシュボード、DataSearchHub、fx_support_app、初心者マニュアル整合性監査、Antigravity開発・運用エージェント、カスタムツアーPDF自動生成 |
-| **停止中** | 4 | AI速報エージェント（`main.py` モック）、Reddit収集スクリプト（モック）、旧WING版DataSearchHub、旧Render検証環境 |
+| **停止中** | 5 | 観光スポットDB週次自動巡回バッチ（`spot_patrol`・VPS cron登録待ち）、AI速報エージェント（`main.py` モック）、Reddit収集スクリプト（モック）、旧WING版DataSearchHub、旧Render検証環境 |
 | **構想中** | 5 | 小学校受験AIメンター、願書AI生成＆添削、父親模擬面接シミュレーター、声かけ変換＆併願シミュレーター、Reddit自動巡回バッチ本稼働 |
 
 ---
@@ -39,6 +39,7 @@
 
 | エージェント名 | 担当領域 | 稼働場所 | 実行タイミング | 出力先 | 状態 | 根拠・停止理由 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **観光スポットDB週次自動巡回エージェント**<br>（`spot_patrol/main.py`） | Googleスプレッドシート（`観光_北海道` ほか `targets.json` で拡張可能）の観光・店舗スポットを Places API (New) 等で週次巡回し、閉業・営業時間変更等を自動修正＆メール通知 | **VPS**<br>（ConoHa VPS `/root/ai-menter/spot_patrol` / Python `venv` + `cron`） | 週1回（毎週日曜 03:00 JST 予定 / `--dry-run`・`--limit` 手動実行対応） | Googleスプレッドシート自動更新 ＋ Gmailレポート（`t1738315@gmail.com`）＋ 統制ダッシュボード（`/api/runs`） | **停止中** | `spot_patrol/main.py`, `knowledge/2026-12-13_spot_patrol_design.md`（実装完了・VPS cron 登録待ち） |
 | **AI速報・トレンド自律巡回エージェント**<br>（`ai-menter/main.py` モック） | 50代向け自律AI活用・トレンド速報の自動巡回およびWebカード表示（FastAPI HTMLモック） | **ローカル**<br>（`ai-menter/main.py` にモックコードのみ残存・サーバー未デプロイ） | なし（UI文言上は「毎朝 07:00 自動巡回・更新」と記載あるが未実装・非稼働） | FastAPI ローカルHTML（`/`） | **停止中** | `main.py`, `knowledge/gemini_handover_infrastructure.md`（マスター指示により定期稼働不要・停止扱い） |
 | **Reddit インバウンド旅行トレンド収集スクリプト**<br>（`fetch_reddit_japan_travel.py` モック） | Reddit（`r/JapanTravel`）の地域別・期間別投稿取得および3分類感情分析（Positive / Regret / Frustrated） | **ローカル**<br>（`ai-menter/scripts/fetch_reddit_japan_travel.py`） | なし（定期実行未設定。現状はエンドポイントURL出力のみのモック実装） | 標準出力（※構想上は JSON / Markdown 出力 → `tours-portal/trends.html` 連携。現状 `trends.html` は静的データ表示） | **停止中** | `scripts/fetch_reddit_japan_travel.py`, `knowledge/2026-11-09_reddit_inbound_trends_feature.md` |
 | **旧 ConoHa WING 版 DataSearchHub & cron 監視** | 移行前の小学校受験検索アプリ（FastAPI）および WING 側プロセス監視 cron | **VPS外（旧 ConoHa WING）** | なし（全プロセス・cron 停止済み） | なし（廃止） | **停止中** | `knowledge/infrastructure_overview.md`, `knowledge/gemini_handover_infrastructure.md`（2026-09-24 に ConoHa VPS へ完全移行済み） |
@@ -100,7 +101,7 @@ flowchart LR
 
 ```yaml
 registry_version: "1.0"
-updated_at: "2026-12-02"
+updated_at: "2026-12-13"
 repository: "ai-menter"
 
 agents:
@@ -159,6 +160,14 @@ agents:
     schedule: "オンデマンド（スキル実行 / CLI / generate_pdf.bat）"
     output: "ローカルPDF -> ConoHa WING (/tours/assets/pdf/)"
     status: "稼働中"
+
+  - id: "spot-db-patrol"
+    name: "観光スポットDB週次自動巡回エージェント (spot_patrol/main.py)"
+    domain: "Googleスプレッドシート観光スポット（観光_北海道 等）の閉業・営業時間・住所・電話・料金変更をPlaces API＋Web補完で週次巡回・自動修正"
+    location: "VPS (ConoHa VPS 160.251.210.49:/root/ai-menter/spot_patrol)"
+    schedule: "毎週日曜 03:00 (JST / VPS cron 予定・--dry-run / --limit 対応)"
+    output: "Googleスプレッドシート自動更新 ＋ Gmailレポート (t1738315@gmail.com) ＋ 統制ダッシュボード"
+    status: "停止中"
 
   - id: "ai-news-mock"
     name: "AI速報・トレンド自律巡回エージェント (ai-menter/main.py)"

@@ -13,4 +13,11 @@ agent_dashboard/.env
 tours-portal/custom-request/.env
 tours-portal/custom-request/data/*.jsonl
 tours-portal/custom-request/data/*.csv
+spot_patrol/.env
+spot_patrol/targets.json
+spot_patrol/credentials/*.json
+spot_patrol/logs/*.log
+spot_patrol/logs/*.jsonl
+spot_patrol/.venv/
+spot_patrol/venv/
 

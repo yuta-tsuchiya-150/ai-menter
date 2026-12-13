@@ -1,7 +1,7 @@
 # 観光・店舗スポットDB 週次自動巡回＆自動修正バッチ 設計書
 
 - **作成日:** 2026-12-13
-- **ステータス:** 設計提案（ユーザー承認待ち）
+- **ステータス:** 実装完了（`spot_patrol/` 実装・`service_account.json` ローカル配置済み／VPSセットアップ＆テスト実行待機中）
 - **稼働予定環境:** ConoHa VPS（`160.251.210.49` / Python 3 + `venv` + `cron`）
 - **配置ディレクトリ:** `spot_patrol/`（`ai-menter` リポジトリ直下）
 - **通知先:** `t1738315@gmail.com`（Gmail SMTP + 任意で統制ダッシュボード `https://ojuken-navi.com/agents/` 連携）

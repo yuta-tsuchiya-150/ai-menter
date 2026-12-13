@@ -1,0 +1,15 @@
+{
+  "spreadsheets": [
+    {
+      "name": "観光_北海道",
+      "spreadsheet_id": "ここにスプレッドシートURLの /d/〜/edit 間のIDを貼り付け",
+      "area_hint": "北海道",
+      "enabled": true,
+      "exclude_tabs": [
+        "メモ",
+        "テンプレート",
+        "使い方"
+      ]
+    }
+  ]
+}
