@@ -11,11 +11,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List
-
-from dotenv import dotenv_values
 
 BASE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BASE_DIR.parent
@@ -68,6 +67,39 @@ def _resolve_path(raw: str, default_rel: str) -> Path:
     return p if p.is_absolute() else (BASE_DIR / p).resolve()
 
 
+_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _parse_env_file_safely(path: Path) -> Dict[str, str]:
+    """
+    BOM・コメント・非KEY=VALUE行を警告なしで安全にスキップする .env パーサー。
+    他プロジェクトの .env に書かれた複数行・注釈行で python-dotenv が警告を出すのを防ぐ。
+    """
+    result: Dict[str, str] = {}
+    try:
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+    except Exception:
+        return result
+
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if not _ENV_KEY_RE.match(key):
+            continue
+        if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+            val = val[1:-1]
+        result[key] = val
+    return result
+
+
 def _load_merged_env() -> Dict[str, str]:
     """
     優先順位付きで非空の環境変数のみマージする:
@@ -88,10 +120,8 @@ def _load_merged_env() -> Dict[str, str]:
     for path in candidates:
         if not path.exists():
             continue
-        raw_vals = dotenv_values(path)
+        raw_vals = _parse_env_file_safely(path)
         for k, v in raw_vals.items():
-            if not k or v is None:
-                continue
             val = str(v).strip()
             # テンプレートのプレースホルダ文言は未設定扱いにして下位の既存キーへフォールバック
             if not val or "ここに16文字" in val:
@@ -198,7 +228,7 @@ def load_config(targets_override: str = "", require_targets: bool = True) -> App
         notify_when_no_changes=_as_bool(env.get("NOTIFY_WHEN_NO_CHANGES", "true"), True),
         enable_web_gemini_check=enable_web_gemini,
         gemini_api_key=gemini_api_key,
-        gemini_model=env.get("GEMINI_MODEL", "gemini-2.5-flash-lite").strip(),
+        gemini_model=env.get("GEMINI_MODEL", "gemini-flash-lite-latest").strip(),
         request_sleep_sec=float(env.get("REQUEST_SLEEP_SEC", "0.35").strip() or "0.35"),
         http_timeout_sec=int(env.get("HTTP_TIMEOUT_SEC", "12").strip() or "12"),
         log_retention_days=int(env.get("LOG_RETENTION_DAYS", "60").strip() or "60"),

@@ -25,18 +25,24 @@ GEMINI_ENDPOINT = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
 
+FALLBACK_GEMINI_MODELS = [
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
+    "gemini-2.5-flash",
+]
+
 
 class WebGeminiChecker:
     def __init__(
         self,
         enabled: bool,
         api_key: str,
-        model: str = "gemini-2.5-flash-lite",
+        model: str = "gemini-flash-lite-latest",
         timeout_sec: int = 12,
     ):
         self.enabled = bool(enabled and api_key)
         self.api_key = api_key
-        self.model = model or "gemini-2.5-flash-lite"
+        self.model = model or "gemini-flash-lite-latest"
         self.timeout_sec = timeout_sec
         self.session = requests.Session()
         self.session.headers.update(
@@ -48,6 +54,8 @@ class WebGeminiChecker:
             }
         )
         self.gemini_calls = 0
+        self._resolved_model: Optional[str] = None
+        self._dead_models: set[str] = set()
 
     def _fetch_page_text(self, url: str, max_chars: int = 4500) -> Optional[str]:
         if not url or not re.match(r"^https?://", url, flags=re.IGNORECASE):
@@ -103,36 +111,57 @@ class WebGeminiChecker:
 【公式サイト本文抜粋】
 {page_text}
 """
-        url = GEMINI_ENDPOINT.format(model=self.model)
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.1},
         }
-        try:
-            resp = self.session.post(
-                url,
-                params={"key": self.api_key},
-                json=payload,
-                timeout=max(self.timeout_sec, 18),
-            )
-            self.gemini_calls += 1
-            if resp.status_code >= 400:
-                logger.warning("Gemini API HTTP %s (%s)", resp.status_code, spot_name)
+
+        # 動作実績のあるモデルを優先し、404/429 時は自動でフォールバック（成功モデルをキャッシュ）
+        candidates: List[str] = []
+        if self._resolved_model:
+            candidates.append(self._resolved_model)
+        for m_name in [self.model, *FALLBACK_GEMINI_MODELS]:
+            if m_name and m_name not in candidates and m_name not in self._dead_models:
+                candidates.append(m_name)
+
+        for model_name in candidates:
+            url = GEMINI_ENDPOINT.format(model=model_name)
+            try:
+                resp = self.session.post(
+                    url,
+                    params={"key": self.api_key},
+                    json=payload,
+                    timeout=max(self.timeout_sec, 18),
+                )
+                self.gemini_calls += 1
+                if resp.status_code == 404:
+                    logger.info("Gemini モデル %s は 404 のため別モデルへフォールバックします", model_name)
+                    self._dead_models.add(model_name)
+                    continue
+                if resp.status_code == 429:
+                    logger.warning("Gemini モデル %s がレート制限(429)のためフォールバックします", model_name)
+                    continue
+                if resp.status_code >= 400:
+                    logger.warning("Gemini API HTTP %s (%s / model=%s)", resp.status_code, spot_name, model_name)
+                    return []
+
+                self._resolved_model = model_name
+                body = resp.json()
+                raw_text = (
+                    body.get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "")
+                )
+                m = re.search(r"\{.*\}", raw_text, flags=re.DOTALL)
+                if not m:
+                    return []
+                parsed: Dict[str, object] = json.loads(m.group(0))
+                alerts = parsed.get("alerts")
+                if isinstance(alerts, list):
+                    return [str(a).strip() for a in alerts if str(a).strip()][:3]
                 return []
-            body = resp.json()
-            raw_text = (
-                body.get("candidates", [{}])[0]
-                .get("content", {})
-                .get("parts", [{}])[0]
-                .get("text", "")
-            )
-            m = re.search(r"\{.*\}", raw_text, flags=re.DOTALL)
-            if not m:
+            except Exception as exc:
+                logger.warning("Gemini補完チェック失敗 (%s / model=%s): %s", spot_name, model_name, exc)
                 return []
-            parsed: Dict[str, object] = json.loads(m.group(0))
-            alerts = parsed.get("alerts")
-            if isinstance(alerts, list):
-                return [str(a).strip() for a in alerts if str(a).strip()][:3]
-        except Exception as exc:
-            logger.warning("Gemini補完チェック失敗 (%s): %s", spot_name, exc)
         return []
