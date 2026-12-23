@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="cpGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <linearGradient id="pathGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#cpGrad)"/>
+  <!-- Stylized ClearPath geometric route / compass path -->
+  <path d="M18 44 C18 28, 30 22, 46 18" fill="none" stroke="url(#pathGrad)" stroke-width="5" stroke-linecap="round"/>
+  <path d="M37 14 L48 18 L43 29" fill="none" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="18" cy="44" r="4.5" fill="#3B82F6" stroke="#FFFFFF" stroke-width="2"/>
+</svg>
