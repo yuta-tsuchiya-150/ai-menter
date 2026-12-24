@@ -441,7 +441,7 @@ function send_utf8_mail(
     // 2. Fallback: native Linux mail() using LF (\n) only and a safe non-freemail From address (never spoof @gmail.com!)
     $fallbackFrom = $fromAddress;
     if (preg_match('/@(gmail\.com|googlemail\.com|yahoo\.co\.jp|yahoo\.com|icloud\.com|outlook\.com|hotmail\.com)$/i', $fallbackFrom)) {
-        $fallbackFrom = 'noreply@2026091711175w334chu.conohawing.com';
+        $fallbackFrom = 'tour@clearpathjp.com';
     }
     $mailHeaders = [
         'From: ' . $encodedFromName . ' <' . $fallbackFrom . '>',
@@ -1140,7 +1140,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
   <header class="site-header">
     <div class="header-inner">
       <a href="../index.html" class="brand">
-        <div class="brand-mark" aria-hidden="true">JP</div>
+        <div class="brand-mark" aria-hidden="true">CP</div>
         <div class="brand-text">
           <span class="brand-title"><?= h($config['brand_name']) ?></span>
           <span class="brand-sub">Bespoke Japan Travel Guide PDFs</span>
@@ -1627,7 +1627,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
   <footer class="site-footer">
     <p>
       &copy; <?= date('Y') ?> <?= h($config['brand_name']) ?>. All rights reserved.
-      &middot; <a href="../index.html">Back to Tour Portal</a>
+      &middot; <a href="../index.html">Back to ClearPath Home</a>
+      &middot; <a href="../privacy.html">Privacy Policy</a>
     </p>
   </footer>
 

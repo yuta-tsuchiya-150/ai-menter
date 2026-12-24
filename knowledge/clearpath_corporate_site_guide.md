@@ -32,8 +32,10 @@ clearpath-site/
   - デフォルト表示は訪日外国人向けに **英語（EN）**。
   - ヘッダー右上の `[ EN | JP ]` トグルでワンクリック切替が可能。選択言語は `localStorage` に保持されるため、`index.html` と `privacy.html` を行き来しても言語が維持されます。
   - URLパラメータ `https://clearpathjp.com/?lang=ja` で日本語初期表示として共有することも可能です。
-- **将来のツアー申込ページ連携**:
-  - `index.html` のサービスカード1（Custom Japan Travel Guides）のボタン（`id="customTourCta"`）は、現在 `#contact` を指しています。将来 `/tour/` 等を公開した際は、該当の `href="#contact"` を `href="/tour/"` へ差し替えるだけで導線を切り替えられます。
+- **カスタムツアー申込フォーム連携（完了）**:
+  - `tours-portal/custom-request/` のフォーム一式を独自ドメイン配下の **`https://clearpathjp.com/tour/`** として展開済み。
+  - `clearpath-site/index.html` のサービスカード1「Custom Japan Travel Guides」のボタン（`id="customTourCta"`）から `/tour/` へ直接リンク済み。
+  - 旧URL（`https://2026091711175w334chu.conohawing.com/tours/custom-request/`）からのアクセスは、クエリパラメータ（`?code=SHIBUYA5` 等）を保持したまま `https://clearpathjp.com/tour/` へ **301恒久リダイレクト** されます。
 
 ---
 

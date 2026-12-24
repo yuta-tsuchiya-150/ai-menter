@@ -1,9 +1,10 @@
 # カスタムツアー作成リクエストフォーム 料金・割引コード・PDF最終ページ用素材・運用手順書
 
-**最終更新日**: 2026-12-09  
+**最終更新日**: 2026-12-24（独自ドメイン `https://clearpathjp.com/tour/` へ移行＆旧URL 301リダイレクト完了）  
+**公式公開URL**: **`https://clearpathjp.com/tour/`**（旧URL `https://2026091711175w334chu.conohawing.com/tours/custom-request/` は自動的に 301 転送）  
 **対象ディレクトリ**: [`tours-portal/custom-request/`](../tours-portal/custom-request/)  
-**自動デプロイ**: [`.github/workflows/deploy_wing.yml`](../.github/workflows/deploy_wing.yml)（`tours-portal/` 変更プッシュ時に ConoHa WING へ自動同期＋`php -l` 構文チェック）  
-**手動デプロイ**: [`deploy_conoha.bat`](../deploy_conoha.bat) / [`deploy_conoha.ps1`](../deploy_conoha.ps1)
+**自動デプロイ**: [`.github/workflows/deploy_clearpath.yml`](../.github/workflows/deploy_clearpath.yml)（`clearpath-site/` および `tours-portal/custom-request/` 変更時に `clearpathjp.com/tour/` へ自動同期＋`php -l` 構文チェック）  
+**手動デプロイ**: [`deploy_clearpath.bat`](../deploy_clearpath.bat) / [`deploy_clearpath.ps1`](../deploy_clearpath.ps1)
 
 ---
 

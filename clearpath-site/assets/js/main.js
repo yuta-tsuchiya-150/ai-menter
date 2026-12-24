@@ -60,7 +60,7 @@
       "service.1.p1": "Fully customized itineraries & local insider tips",
       "service.1.p2": "Multilingual PDF delivery ready for offline mobile use",
       "service.1.p3": "Crowd-avoidance routes & dietary-friendly spot curation",
-      "service.1.cta": "Inquire About Custom Guides",
+      "service.1.cta": "Request Custom Tour Guide",
 
       "service.2.tag": "Web Media",
       "service.2.title": "Digital Media & Information Platforms",
@@ -181,7 +181,7 @@
       "service.1.p1": "希望条件に沿った完全オーダーメイド行程＆ローカル裏ワザ",
       "service.1.p2": "スマホのオフライン閲覧・印刷に最適な多言語PDF納品",
       "service.1.p3": "混雑回避ルートやアレルギー・宗教食への丁寧な対応",
-      "service.1.cta": "カスタムガイドについて相談する",
+      "service.1.cta": "カスタムツアーを依頼する",
 
       "service.2.tag": "Webメディア",
       "service.2.title": "専門情報メディア・ポータル運営",

@@ -87,12 +87,12 @@ return [
     // 管理者通知先メールアドレス（後で .env またはここで差し替え可能）
     'admin_email'       => $getSetting('ADMIN_EMAIL', 't1738315@gmail.com'),
 
-    // 送信元メールアドレス（ConoHa WINGのドメインに合わせるとスパム判定されにくい）
-    'mail_from_address' => $getSetting('MAIL_FROM_ADDRESS', 'noreply@2026091711175w334chu.conohawing.com'),
-    'mail_from_name'    => $getSetting('MAIL_FROM_NAME', 'Japan Custom Tour Concierge'),
+    // 送信元メールアドレス（ClearPath独自ドメインのメールアドレス）
+    'mail_from_address' => $getSetting('MAIL_FROM_ADDRESS', 'tour@clearpathjp.com'),
+    'mail_from_name'    => $getSetting('MAIL_FROM_NAME', 'ClearPath Japan Tour Concierge'),
 
     // 自動返信メールに対する返信先
-    'mail_reply_to'     => $getSetting('MAIL_REPLY_TO', 't1738315@gmail.com'),
+    'mail_reply_to'     => $getSetting('MAIL_REPLY_TO', 'tour@clearpathjp.com'),
 
     // 任意: ConoHa WING 認証付き SMTP 設定（設定すると PHP mail() より高い到達率で送信）
     'env_loaded'        => !empty($envValues),
@@ -102,7 +102,7 @@ return [
     'smtp_password'     => $getSetting('SMTP_PASSWORD', ''),
 
     // ブランド名
-    'brand_name'        => $getSetting('BRAND_NAME', 'Japan Inbound Tour Guides'),
+    'brand_name'        => $getSetting('BRAND_NAME', 'ClearPath'),
 
     // タイムゾーン
     'timezone'          => $getSetting('APP_TIMEZONE', 'Asia/Tokyo'),

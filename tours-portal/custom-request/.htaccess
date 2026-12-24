@@ -1,6 +1,12 @@
-# Force HTTPS (close plain HTTP access)
+# Redirect legacy ConoHa initial domain URL to official ClearPath custom domain
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    # 301 Permanent Redirect from old URL (/tours/custom-request/) to https://clearpathjp.com/tour/
+    RewriteCond %{HTTP_HOST} ^(www\.)?2026091711175w334chu\.conohawing\.com$ [NC]
+    RewriteRule ^(.*)$ https://clearpathjp.com/tour/$1 [R=301,L,QSA]
+
+    # Force HTTPS (close plain HTTP access)
     RewriteCond %{HTTPS} !=on
     RewriteCond %{HTTP:X-Forwarded-Proto} !https
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]

@@ -1,4 +1,4 @@
-name: Deploy ClearPath Corporate Site to ConoHa WING
+name: Deploy ClearPath Corporate Site & Tour Form to ConoHa WING
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "clearpath-site/**"
+      - "tours-portal/custom-request/**"
       - ".github/workflows/deploy_clearpath.yml"
   workflow_dispatch:
 
@@ -19,7 +20,7 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - name: Deploy clearpath-site to ConoHa WING via ConoHa VPS (Japan IP relay)
+      - name: Deploy clearpath-site and /tour/ form to ConoHa WING via ConoHa VPS (Japan IP relay)
         env:
           WING_HOST: ${{ secrets.WING_HOST }}
           WING_PORT: ${{ secrets.WING_PORT }}
@@ -81,7 +82,7 @@ jobs:
             fi
           }
 
-          echo "Relaying ClearPath site deployment via Japanese ConoHa VPS (${V_HOST})..."
+          echo "Relaying ClearPath site & /tour/ deployment via Japanese ConoHa VPS (${V_HOST})..."
           run_on_vps <<EOF
           set -euo pipefail
           TMPKEY=\$(mktemp /tmp/wing_key.XXXXXX)
@@ -98,18 +99,34 @@ jobs:
 
           W_OPTS="-p ${W_PORT} -i \${TMPKEY} -o StrictHostKeyChecking=no -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 -o PubkeyAcceptedAlgorithms=+ssh-rsa -o HostKeyAlgorithms=+ssh-rsa"
 
-          echo "[1/3] Ensuring remote directories on ConoHa WING..."
-          ssh -n \${W_OPTS} "${W_USER}@${W_HOST}" "mkdir -p ${W_DIR}/assets/css ${W_DIR}/assets/js ${W_DIR}/assets/images"
+          echo "[1/4] Ensuring remote directories on ConoHa WING..."
+          ssh -n \${W_OPTS} "${W_USER}@${W_HOST}" "mkdir -p ${W_DIR}/assets/css ${W_DIR}/assets/js ${W_DIR}/assets/images ${W_DIR}/tour/data"
 
-          echo "[2/3] Uploading clearpath-site/ to ${W_DIR}..."
+          echo "[2/4] Uploading clearpath-site/ and tours-portal/custom-request/ (preserving .env & logs)..."
           tar -C /root/ai-menter/clearpath-site -czf - . | ssh \${W_OPTS} "${W_USER}@${W_HOST}" "tar -xzf - -C ${W_DIR}"
+          tar -C /root/ai-menter/tours-portal/custom-request \
+            --exclude='.env' \
+            --exclude='data/*.jsonl' \
+            --exclude='data/*.csv' \
+            --exclude='data/*.log' \
+            -czf - . | ssh \${W_OPTS} "${W_USER}@${W_HOST}" "tar -xzf - -C ${W_DIR}/tour"
 
-          echo "[3/3] Setting permissions..."
+          echo "[3/4] Setting permissions and checking PHP syntax..."
           ssh -n \${W_OPTS} "${W_USER}@${W_HOST}" "
             set -e
-            chmod 755 ${W_DIR} ${W_DIR}/assets ${W_DIR}/assets/css ${W_DIR}/assets/js ${W_DIR}/assets/images
+            chmod 755 ${W_DIR} ${W_DIR}/assets ${W_DIR}/assets/css ${W_DIR}/assets/js ${W_DIR}/assets/images ${W_DIR}/tour
+            chmod 705 ${W_DIR}/tour/data
             chmod 644 ${W_DIR}/index.html ${W_DIR}/privacy.html ${W_DIR}/.htaccess ${W_DIR}/assets/css/style.css ${W_DIR}/assets/js/main.js ${W_DIR}/assets/images/*
+            chmod 644 ${W_DIR}/tour/index.php ${W_DIR}/tour/config.php ${W_DIR}/tour/style.css ${W_DIR}/tour/.htaccess ${W_DIR}/tour/data/.htaccess
+            if command -v php >/dev/null 2>&1; then
+              php -l ${W_DIR}/tour/config.php
+              php -l ${W_DIR}/tour/index.php
+            fi
           "
 
-          echo "✅ ClearPath deployment to clearpathjp.com completed!"
+          echo "[4/4] Verifying live HTTPS endpoints..."
+          curl -fsS --max-time 15 "https://clearpathjp.com/" | grep -q 'ClearPath'
+          curl -fsS --max-time 15 "https://clearpathjp.com/tour/?deploy_check=\$(date +%s)" | grep -q 'discount_code'
+
+          echo "✅ ClearPath & /tour/ deployment succeeded and live pages verified!"
           EOF
