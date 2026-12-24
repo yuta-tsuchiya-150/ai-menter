@@ -1,7 +1,7 @@
 # ClearPath（クリアパス）公式コーポレートサイト 設計・公開手順書
 
-**作成日**: 2026-12-23  
-**対象ドメイン**: `https://clearpathjp.com/`  
+**作成日**: 2026-12-23（**最終更新**: 2026-12-24 HTTPS常時SSL化・本番公開完了）  
+**対象ドメイン**: `https://clearpathjp.com/`（常時SSL / HTTP→HTTPS 301リダイレクト有効）  
 **ソース格納先**: [`clearpath-site/`](../clearpath-site/)  
 **ConoHa WING 公開ディレクトリ**: `~/public_html/clearpathjp.com/`
 

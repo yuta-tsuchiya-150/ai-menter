@@ -3,13 +3,13 @@
 AddDefaultCharset UTF-8
 Options -Indexes
 
-# Force HTTPS (Uncomment after enabling Free SSL in ConoHa WING control panel)
-# <IfModule mod_rewrite.c>
-#     RewriteEngine On
-#     RewriteCond %{HTTPS} !=on
-#     RewriteCond %{HTTP:X-Forwarded-Proto} !https
-#     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-# </IfModule>
+# Force HTTPS (301 Permanent Redirect to https://)
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
 
 # Security Headers
 <IfModule mod_headers.c>
